@@ -8,6 +8,8 @@ import Products from './pages/Products';
 import Orders from './pages/Orders';
 import Fulfillment from './pages/Fulfillment';
 import Account from './pages/Account';
+import Sidebar from './components/Sidebar';
+import Topbar from './components/Topbar';
 
 function App() {
   const [session, setSession] = useState(null);
@@ -620,44 +622,20 @@ case 'Dashboard':
 
   return (
     <div className="dashboard-layout">
-      <aside className="sidebar">
-        <div className="sidebar-brand">
-          <p className="eyebrow">MULTI-BRAND PLATFORM</p>
-          <h2>Vendor Portal</h2>
-        </div>
-
-        <div className="sidebar-workspace">
-          <span className="workspace-label">WORKSPACE</span>
-          <strong>{currentBrand}</strong>
-        </div>
-
-        <nav className="sidebar-nav">
-          <span className="nav-label">MENU</span>
-
-          {navigation.map((item) => (
-            <button
-              key={item}
-              className={`nav-item ${activePage === item ? 'active' : ''}`}
-              onClick={() => setActivePage(item)}
-            >
-              {item}
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-footer">
-          <span>{profile?.display_name || 'Vendor'}</span>
-          <button onClick={handleLogout}>Sign out</button>
-        </div>
-      </aside>
+<Sidebar
+  currentBrand={currentBrand}
+  profile={profile}
+  navigation={navigation}
+  activePage={activePage}
+  setActivePage={setActivePage}
+  handleLogout={handleLogout}
+/>
 
       <main className="dashboard-main">
-        <header className="topbar">
-          <span>{currentBrand} Workspace</span>
-          <span className="topbar-role">
-            {profile?.platform_role || 'Vendor'}
-          </span>
-        </header>
+        <<Topbar
+  currentBrand={currentBrand}
+  profile={profile}
+/>
 
         <div className="page-content">
           {error && <p className="error-message">{error}</p>}
