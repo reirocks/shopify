@@ -1,6 +1,7 @@
 
 
 import { useEffect, useState } from 'react';
+import { useAuth } from './hooks/useAuth';
 import { supabase } from './supabase';
 import './style.css';
 import Dashboard from './pages/Dashboard';
@@ -12,12 +13,22 @@ import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 
 function App() {
-  const [session, setSession] = useState(null);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const {
+    session,
+    email,
+    setEmail,
+    password,
+    setPassword,
+    loading,
+    setLoading,
+    error,
+    setError,
+    handleLogin,
+    handleLogout: authLogout,
+  } = useAuth();
+
   const [profile, setProfile] = useState(null);
   const [memberships, setMemberships] = useState([]);
-
   // Products
   const [products, setProducts] = useState([]);
   const [variants, setVariants] = useState([]);
@@ -36,25 +47,6 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // =========================================
-  // AUTHENTICATION
-  // =========================================
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (error) setError(error.message);
-      setSession(data?.session ?? null);
-      setLoading(false);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      setSession(newSession);
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
 
   // =========================================
   // LOAD ACCOUNT, PRODUCTS AND ORDERS
@@ -292,54 +284,33 @@ function App() {
     loadAccount();
   }, [session]);
 
-  // =========================================
-  // LOGIN
-  // =========================================
 
-  async function handleLogin(event) {
-    event.preventDefault();
-    setError('');
-    setLoading(true);
+// =========================================
+// LOGOUT
+// =========================================
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+async function handleLogout() {
+  await authLogout();
 
-    if (error) {
-      setError(error.message);
-    }
+  setProfile(null);
+  setMemberships([]);
 
-    setLoading(false);
-  }
+  setProducts([]);
+  setVariants([]);
+  setSelectedProduct(null);
+  setProductsError('');
+  setProductsLoading(false);
 
-  // =========================================
-  // LOGOUT
-  // =========================================
+  setOrders([]);
+  setOrdersError('');
+  setOrdersLoading(false);
 
-  async function handleLogout() {
-    await supabase.auth.signOut();
-
-    setProfile(null);
-    setMemberships([]);
-
-    setProducts([]);
-    setVariants([]);
-    setSelectedProduct(null);
-    setProductsError('');
-    setProductsLoading(false);
-
-    setOrders([]);
-    setOrdersError('');
-    setOrdersLoading(false);
-
-    setPassword('');
-    setSearchTerm('');
-    setStatusFilter('all');
-    setActivePage('Dashboard');
-    setError('');
-  }
-
+  setPassword('');
+  setSearchTerm('');
+  setStatusFilter('all');
+  setActivePage('Dashboard');
+  setError('');
+}
   // =========================================
   // LOADING SCREEN
   // =========================================
