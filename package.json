@@ -1,3 +1,4 @@
+
 {
   "name": "multi-brand-platform",
   "private": true,
@@ -13,7 +14,8 @@
     "vite": "latest",
     "react": "latest",
     "react-dom": "latest",
-    "@supabase/supabase-js": "^2.0.0"
+    "@supabase/supabase-js": "^2.0.0",
+    "papaparse": "^5.5.3"
   },
   "devDependencies": {}
 }
