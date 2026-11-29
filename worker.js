@@ -1181,6 +1181,161 @@ for (const brandOrder of order.brandOrders) {
     }
 
     // =========================================
+    // VENDOR PRODUCT IMPORT - AUTHENTICATION
+    // =========================================
+
+    if (url.pathname === "/api/products-import") {
+      if (request.method !== "POST") {
+        return Response.json(
+          { error: "Method not allowed" },
+          { status: 405 }
+        );
+      }
+
+      try {
+        // 1. Get the Supabase session token
+        const authorization =
+          request.headers.get("Authorization");
+
+        if (!authorization?.startsWith("Bearer ")) {
+          return Response.json(
+            { error: "Missing authentication token" },
+            { status: 401 }
+          );
+        }
+
+        const userToken = authorization.slice(7);
+
+        // 2. Verify the token directly with Supabase Auth
+        const authResponse = await fetch(
+          `${env.SUPABASE_URL}/auth/v1/user`,
+          {
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${userToken}`
+            }
+          }
+        );
+
+        if (!authResponse.ok) {
+          return Response.json(
+            { error: "Invalid or expired session" },
+            { status: 401 }
+          );
+        }
+
+        const user = await authResponse.json();
+
+        if (!user?.id) {
+          return Response.json(
+            { error: "Unable to identify user" },
+            { status: 401 }
+          );
+        }
+
+        // 3. Read the requested brand
+        const body = await request.json();
+        const requestedBrandId = body.brandId;
+
+        if (!requestedBrandId) {
+          return Response.json(
+            { error: "Brand ID is required" },
+            { status: 400 }
+          );
+        }
+
+        // 4. Verify the user belongs to this brand
+        const membershipUrl = new URL(
+          `${env.SUPABASE_URL}/rest/v1/brand_memberships`
+        );
+
+        membershipUrl.searchParams.set(
+          "select",
+          "brand_id,role"
+        );
+
+        membershipUrl.searchParams.set(
+          "user_id",
+          `eq.${user.id}`
+        );
+
+        membershipUrl.searchParams.set(
+          "brand_id",
+          `eq.${requestedBrandId}`
+        );
+
+        const membershipResponse = await fetch(
+          membershipUrl,
+          {
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization:
+                `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+            }
+          }
+        );
+
+        if (!membershipResponse.ok) {
+          throw new Error("Could not verify brand membership");
+        }
+
+        const memberships = await membershipResponse.json();
+
+        if (!memberships.length) {
+          return Response.json(
+            { error: "You do not have access to this brand" },
+            { status: 403 }
+          );
+        }
+
+        // 5. Retrieve the verified brand name
+        const brandResponse = await fetch(
+          `${env.SUPABASE_URL}/rest/v1/brands?id=eq.${encodeURIComponent(requestedBrandId)}&select=id,name`,
+          {
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization:
+                `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+            }
+          }
+        );
+
+        if (!brandResponse.ok) {
+          throw new Error("Could not retrieve brand");
+        }
+
+        const brands = await brandResponse.json();
+        const brand = brands[0];
+
+        if (!brand) {
+          return Response.json(
+            { error: "Brand not found" },
+            { status: 404 }
+          );
+        }
+
+        // 6. Return verified access information
+        return Response.json({
+          success: true,
+          message: "Vendor authentication successful",
+          userId: user.id,
+          brandId: brand.id,
+          brandName: brand.name,
+          role: memberships[0].role
+        });
+
+      } catch (error) {
+        return Response.json(
+          {
+            error: "Product import authentication failed",
+            details: error.message
+          },
+          { status: 500 }
+        );
+      }
+    }
+
+    // =========================================
     // UNKNOWN API ROUTES
     // =========================================
 
