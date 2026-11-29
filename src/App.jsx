@@ -6,6 +6,7 @@ import './style.css';
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
 import Orders from './pages/Orders';
+import Fulfillment from './pages/Fulfillment';
 
 function App() {
   const [session, setSession] = useState(null);
@@ -576,19 +577,14 @@ case 'Dashboard':
 
       case 'Fulfillment':
         return (
-          <section className="content-panel">
-            <p className="eyebrow">DELIVERY</p>
-            <h1>Fulfillment</h1>
-            <p>Manage preparation, shipping and tracking.</p>
-
-            <div className="empty-state">
-              <h3>Fulfillment tools are coming next</h3>
-              <p>
-                Vendors will be able to update processing status,
-                shipping carrier and tracking information here.
-              </p>
-            </div>
-          </section>
+          <Fulfillment
+            orders={orders}
+            setOrders={setOrders}
+            ordersLoading={ordersLoading}
+            ordersError={ordersError}
+            currentBrand={currentBrand}
+            formatPrice={formatPrice}
+          />
         );
 
       // =========================================
