@@ -124,7 +124,7 @@ function buildImportPreview(
       row.errors.push('Compare at price must be a valid non-negative number.');
     }
 
-    if (
+
 
     if (row.handle) {
       const handleKey = row.handle.toLowerCase();
