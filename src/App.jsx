@@ -601,7 +601,11 @@ case 'Dashboard':
             handleLogout={handleLogout}
           />
         );
-
+      default:
+        return null;
+    }
+  }
+  
   // =========================================
   // NAVIGATION
   // =========================================
