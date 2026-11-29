@@ -1,4 +1,4 @@
-import { supabase } from '../supabase';
+
 import { useState } from 'react';
 import Papa from 'papaparse';
 
@@ -21,7 +21,6 @@ const CSV_HEADERS = [
   'Price',
   'Compare at price',
   'Image URL',
-  'Inventory quantity',
 ];
 
 function downloadCsvTemplate() {
@@ -96,7 +95,6 @@ function buildImportPreview(
       price: getCell(rawRow, 'Price'),
       compareAtPrice: getCell(rawRow, 'Compare at price'),
       imageUrl: getCell(rawRow, 'Image URL'),
-      inventoryQuantity: getCell(rawRow, 'Inventory quantity'),
       errors: [],
     };
 
@@ -260,6 +258,8 @@ function buildImportPreview(
 }
 
 export default function Products({
+  session,
+  currentBrandId,
   products,
   currentBrand,
   selectedProduct,
@@ -278,12 +278,61 @@ export default function Products({
   formatPrice,
 }) {
   const [showImporter, setShowImporter] = useState(false);
-  const [importPreview, setImportPreview] = useState(null);
-  const [importFileName, setImportFileName] = useState('');
-  const [importError, setImportError] = useState('');
-  const [isParsing, setIsParsing] = useState(false);
+const [importPreview, setImportPreview] = useState(null);
+const [importFileName, setImportFileName] = useState('');
+const [importError, setImportError] = useState('');
+const [isParsing, setIsParsing] = useState(false);
+
+const [authTest, setAuthTest] = useState(null);
+const [isTestingAuth, setIsTestingAuth] = useState(false);
 
   function resetImporter() {
+    async function testImportAuthentication() {
+  setIsTestingAuth(true);
+  setAuthTest(null);
+
+  try {
+    if (!session?.access_token || !currentBrandId) {
+      throw new Error('Missing login session or brand information.');
+    }
+
+    const response = await fetch(
+      'https://multi-brand-platform.rei-12e.workers.dev/api/products-import',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          brandId: currentBrandId,
+        }),
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || `Request failed (${response.status})`
+      );
+    }
+
+    setAuthTest({
+      success: true,
+      brandName: result.brandName,
+      role: result.role,
+      brandId: result.brandId,
+    });
+  } catch (error) {
+    setAuthTest({
+      success: false,
+      error: error.message || 'Authentication test failed.',
+    });
+  } finally {
+    setIsTestingAuth(false);
+  }
+}
     setImportPreview(null);
     setImportFileName('');
     setImportError('');
@@ -538,6 +587,43 @@ export default function Products({
         </div>
 
         <div className="content-panel import-panel">
+          <div className="import-section-heading">
+  <div>
+    <p className="eyebrow">SECURE CONNECTION</p>
+    <h3>Vendor authentication</h3>
+    <p>
+      Check that your account can securely connect to the product
+      import service.
+    </p>
+  </div>
+
+  <button
+    type="button"
+    className="import-secondary-button"
+    onClick={testImportAuthentication}
+    disabled={isTestingAuth}
+  >
+    {isTestingAuth ? 'Testing...' : 'Test connection'}
+  </button>
+</div>
+
+{authTest && (
+  <div className="import-help">
+    {authTest.success ? (
+      <>
+        <strong>Connection successful</strong>
+        <p>Authenticated brand: {authTest.brandName}</p>
+        <p>Role: {authTest.role}</p>
+        <p>Brand ID: {authTest.brandId}</p>
+      </>
+    ) : (
+      <>
+        <strong>Connection failed</strong>
+        <p>{authTest.error}</p>
+      </>
+    )}
+  </div>
+)}
           <div className="import-section-heading">
             <div>
               <p className="eyebrow">STEP 01</p>
