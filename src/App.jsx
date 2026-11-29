@@ -130,10 +130,13 @@ async function handleLogout() {
   // =========================================
 
   const brandNames = memberships
-    .map((membership) => membership.brands?.name)
-    .filter(Boolean);
+  .map((membership) => membership.brands?.name)
+  .filter(Boolean);
 
-  const currentBrand = brandNames[0] || 'Your Brand';
+const currentMembership = memberships[0] || null;
+
+const currentBrand = currentMembership?.brands?.name || 'Your Brand';
+const currentBrandId = currentMembership?.brand_id || null;
 
   // =========================================
   // PRODUCT SUMMARY
@@ -264,9 +267,11 @@ case 'Dashboard':
       // PRODUCTS
       // =========================================
 
-      case 'Products':
+     case 'Products':
         return (
           <Products
+            session={session}
+            currentBrandId={currentBrandId}
             products={products}
             currentBrand={currentBrand}
             selectedProduct={selectedProduct}
