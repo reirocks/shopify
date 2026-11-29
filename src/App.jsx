@@ -44,8 +44,6 @@ function App() {
   const [ordersError, setOrdersError] = useState('');
 
   const [activePage, setActivePage] = useState('Dashboard');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
 
 
   // =========================================
