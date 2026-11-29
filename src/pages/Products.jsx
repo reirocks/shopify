@@ -1,4 +1,264 @@
 
+import { useState } from 'react';
+import Papa from 'papaparse';
+
+const CSV_HEADERS = [
+  'Handle',
+  'Title',
+  'Description',
+  'Product type',
+  'Tags',
+  'Status',
+  'Vendor',
+  'SKU',
+  'Barcode',
+  'Option 1 name',
+  'Option 1 value',
+  'Option 2 name',
+  'Option 2 value',
+  'Option 3 name',
+  'Option 3 value',
+  'Price',
+  'Compare at price',
+  'Image URL',
+  'Inventory quantity',
+];
+
+function downloadCsvTemplate() {
+  const csv = Papa.unparse({
+    fields: CSV_HEADERS,
+    data: [],
+  });
+
+  const blob = new Blob([csv], {
+    type: 'text/csv;charset=utf-8;',
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = 'product-import-template.csv';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  URL.revokeObjectURL(url);
+}
+
+function getCell(row, column) {
+  const key = Object.keys(row).find(
+    (header) => header.toLowerCase() === column.toLowerCase()
+  );
+
+  return key ? String(row[key] ?? '').trim() : '';
+}
+
+function isValidNumber(value) {
+  return value !== '' && Number.isFinite(Number(value));
+}
+
+function buildImportPreview(
+  parsedRows,
+  products,
+  getProductVariants
+) {
+  const productByHandle = new Map(
+    products
+      .filter((product) => product.handle)
+      .map((product) => [
+        product.handle.trim().toLowerCase(),
+        product,
+      ])
+  );
+
+  const groups = new Map();
+  const allRows = [];
+
+  parsedRows.forEach((rawRow, index) => {
+    const row = {
+      rowNumber: index + 2,
+      handle: getCell(rawRow, 'Handle'),
+      title: getCell(rawRow, 'Title'),
+      description: getCell(rawRow, 'Description'),
+      productType: getCell(rawRow, 'Product type'),
+      tags: getCell(rawRow, 'Tags'),
+      status: getCell(rawRow, 'Status').toLowerCase(),
+      vendor: getCell(rawRow, 'Vendor'),
+      sku: getCell(rawRow, 'SKU'),
+      barcode: getCell(rawRow, 'Barcode'),
+      option1Name: getCell(rawRow, 'Option 1 name'),
+      option1Value: getCell(rawRow, 'Option 1 value'),
+      option2Name: getCell(rawRow, 'Option 2 name'),
+      option2Value: getCell(rawRow, 'Option 2 value'),
+      option3Name: getCell(rawRow, 'Option 3 name'),
+      option3Value: getCell(rawRow, 'Option 3 value'),
+      price: getCell(rawRow, 'Price'),
+      compareAtPrice: getCell(rawRow, 'Compare at price'),
+      imageUrl: getCell(rawRow, 'Image URL'),
+      inventoryQuantity: getCell(rawRow, 'Inventory quantity'),
+      errors: [],
+    };
+
+    // Ignore completely empty rows.
+    if (!Object.values(rawRow).some(
+      (value) => String(value ?? '').trim() !== ''
+    )) {
+      return;
+    }
+
+    if (!row.handle) {
+      row.errors.push('Handle is required.');
+    }
+
+    if (row.status && !['active', 'draft', 'archived'].includes(row.status)) {
+      row.errors.push('Status must be active, draft or archived.');
+    }
+
+    if (row.price && (!isValidNumber(row.price) || Number(row.price) < 0)) {
+      row.errors.push('Price must be a valid non-negative number.');
+    }
+
+    if (
+      row.compareAtPrice &&
+      (!isValidNumber(row.compareAtPrice) || Number(row.compareAtPrice) < 0)
+    ) {
+      row.errors.push('Compare at price must be a valid non-negative number.');
+    }
+
+    if (
+      row.inventoryQuantity &&
+      (
+        !Number.isInteger(Number(row.inventoryQuantity)) ||
+        Number(row.inventoryQuantity) < 0
+      )
+    ) {
+      row.errors.push('Inventory quantity must be a non-negative whole number.');
+    }
+
+    if (row.handle) {
+      const handleKey = row.handle.toLowerCase();
+
+      if (!groups.has(handleKey)) {
+        groups.set(handleKey, {
+          handle: row.handle,
+          rows: [],
+          errors: [],
+          existingProduct: productByHandle.get(handleKey) || null,
+        });
+      }
+
+      groups.get(handleKey).rows.push(row);
+    }
+
+    allRows.push(row);
+  });
+
+  // Detect duplicate SKUs in the uploaded file.
+  const skuRows = new Map();
+
+  allRows.forEach((row) => {
+    if (!row.sku) return;
+
+    const skuKey = row.sku.toLowerCase();
+
+    if (skuRows.has(skuKey)) {
+      row.errors.push('Duplicate SKU in this CSV file.');
+
+      skuRows.get(skuKey).errors.push(
+        'Duplicate SKU in this CSV file.'
+      );
+    } else {
+      skuRows.set(skuKey, row);
+    }
+  });
+
+  const previewGroups = Array.from(groups.values()).map((group) => {
+    const titles = [
+      ...new Set(
+        group.rows
+          .map((row) => row.title)
+          .filter(Boolean)
+      ),
+    ];
+
+    if (titles.length > 1) {
+      group.rows.forEach((row) => {
+        row.errors.push(
+          'Rows with the same handle must use the same product title.'
+        );
+      });
+    }
+
+    if (!group.existingProduct && !titles.length) {
+      group.rows.forEach((row) => {
+        row.errors.push('A title is required when creating a new product.');
+      });
+    }
+
+    const existingVariants = group.existingProduct
+      ? getProductVariants(group.existingProduct.id)
+      : [];
+
+    const variantRows = group.rows.map((row) => {
+      const existingVariant = row.sku
+        ? existingVariants.find(
+            (variant) =>
+              variant.sku &&
+              variant.sku.trim().toLowerCase() === row.sku.toLowerCase()
+          )
+        : null;
+
+      return {
+        ...row,
+        variantAction: existingVariant ? 'Update variant' : 'New variant',
+        existingVariant,
+      };
+    });
+
+    return {
+      ...group,
+      rows: variantRows,
+      action: group.existingProduct ? 'Update product' : 'New product',
+      title:
+        titles[0] ||
+        group.existingProduct?.title ||
+        group.handle,
+      errors: group.rows.flatMap((row) => row.errors),
+    };
+  });
+
+  const rowCount = allRows.length;
+  const errorRows = allRows.filter((row) => row.errors.length > 0);
+
+  return {
+    groups: previewGroups,
+    rowCount,
+    productCreateCount: previewGroups.filter(
+      (group) => !group.existingProduct
+    ).length,
+    productUpdateCount: previewGroups.filter(
+      (group) => group.existingProduct
+    ).length,
+    variantCreateCount: previewGroups.reduce(
+      (total, group) =>
+        total + group.rows.filter(
+          (row) => !row.existingVariant
+        ).length,
+      0
+    ),
+    variantUpdateCount: previewGroups.reduce(
+      (total, group) =>
+        total + group.rows.filter(
+          (row) => row.existingVariant
+        ).length,
+      0
+    ),
+    errorCount: errorRows.length,
+    errorRows,
+  };
+}
+
 export default function Products({
   products,
   currentBrand,
@@ -17,6 +277,79 @@ export default function Products({
   getProductInventory,
   formatPrice,
 }) {
+  const [showImporter, setShowImporter] = useState(false);
+  const [importPreview, setImportPreview] = useState(null);
+  const [importFileName, setImportFileName] = useState('');
+  const [importError, setImportError] = useState('');
+  const [isParsing, setIsParsing] = useState(false);
+
+  function resetImporter() {
+    setImportPreview(null);
+    setImportFileName('');
+    setImportError('');
+    setIsParsing(false);
+  }
+
+  function handleCsvFile(event) {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    resetImporter();
+    setImportFileName(file.name);
+    setIsParsing(true);
+
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      setImportError('Please select a CSV file.');
+      setIsParsing(false);
+      event.target.value = '';
+      return;
+    }
+
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: 'greedy',
+      transformHeader: (header) =>
+        header.replace(/^\uFEFF/, '').trim(),
+
+      complete: (results) => {
+        setIsParsing(false);
+
+        if (results.errors.length > 0) {
+          setImportError(
+            results.errors
+              .map((error) => `Row ${error.row + 2}: ${error.message}`)
+              .join(' ')
+          );
+          return;
+        }
+
+        if (!results.data.length) {
+          setImportError('The CSV file does not contain any product rows.');
+          return;
+        }
+
+        const preview = buildImportPreview(
+          results.data,
+          products,
+          getProductVariants
+        );
+
+        if (preview.groups.length === 0) {
+          setImportError('No valid product rows were found in this file.');
+          return;
+        }
+
+        setImportPreview(preview);
+      },
+
+      error: (error) => {
+        setIsParsing(false);
+        setImportError(error.message || 'Unable to read this CSV file.');
+      },
+    });
+  }
+
   if (selectedProduct) {
     const product = selectedProduct;
     const productVariants = getProductVariants(product.id);
@@ -180,9 +513,271 @@ export default function Products({
     (product) => product.status === 'draft'
   ).length;
 
+  if (showImporter) {
+    return (
+      <section className="products-page">
+        <button
+          className="back-button"
+          onClick={() => {
+            setShowImporter(false);
+            resetImporter();
+          }}
+        >
+          ← Back to products
+        </button>
+
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">CATALOGUE MANAGEMENT</p>
+            <h1>Import products</h1>
+            <p className="page-description">
+              Upload a CSV spreadsheet to preview new products and updates
+              for {currentBrand}.
+            </p>
+          </div>
+        </div>
+
+        <div className="content-panel import-panel">
+          <div className="import-section-heading">
+            <div>
+              <p className="eyebrow">STEP 01</p>
+              <h3>Download the CSV template</h3>
+              <p>
+                Use this template in Google Sheets, Excel or Numbers.
+                Export or save your completed spreadsheet as a CSV file.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="import-secondary-button"
+              onClick={downloadCsvTemplate}
+            >
+              Download template
+            </button>
+          </div>
+
+          <div className="import-help">
+            <strong>How the spreadsheet works</strong>
+            <ul>
+              <li>Use one row for each product variant.</li>
+              <li>Use the same Handle for all variants of one product.</li>
+              <li>Use an existing product Handle to update that product.</li>
+              <li>Use an existing SKU to update that variant.</li>
+              <li>Use a new SKU to add a variant.</li>
+              <li>Leave existing fields blank when you want to preserve them.</li>
+              <li>Variants omitted from the CSV will not be deleted.</li>
+            </ul>
+          </div>
+
+          <div className="import-section-heading import-upload-section">
+            <div>
+              <p className="eyebrow">STEP 02</p>
+              <h3>Upload your CSV file</h3>
+              <p>
+                Select the completed CSV file from your computer.
+              </p>
+            </div>
+          </div>
+
+          <label className="import-file-label">
+            <span className="import-file-icon">↑</span>
+            <strong>Select CSV file</strong>
+            <span>CSV files only</span>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleCsvFile}
+            />
+          </label>
+
+          {importFileName && (
+            <p className="import-file-name">
+              Selected file: <strong>{importFileName}</strong>
+            </p>
+          )}
+
+          {isParsing && (
+            <div className="empty-state">
+              Reading and checking your CSV file...
+            </div>
+          )}
+
+          {importError && (
+            <p className="error-message import-error">
+              {importError}
+            </p>
+          )}
+        </div>
+
+        {importPreview && (
+          <div className="import-preview">
+            <div className="page-heading import-preview-heading">
+              <div>
+                <p className="eyebrow">STEP 03</p>
+                <h2>Import preview</h2>
+                <p className="page-description">
+                  Review the changes detected in your spreadsheet.
+                  Nothing has been changed yet.
+                </p>
+              </div>
+            </div>
+
+            <div className="import-summary-grid">
+              <div className="dashboard-card">
+                <span className="card-label">New products</span>
+                <strong>{importPreview.productCreateCount}</strong>
+              </div>
+
+              <div className="dashboard-card">
+                <span className="card-label">Products to update</span>
+                <strong>{importPreview.productUpdateCount}</strong>
+              </div>
+
+              <div className="dashboard-card">
+                <span className="card-label">New variants</span>
+                <strong>{importPreview.variantCreateCount}</strong>
+              </div>
+
+              <div className="dashboard-card">
+                <span className="card-label">Variants to update</span>
+                <strong>{importPreview.variantUpdateCount}</strong>
+              </div>
+
+              <div className="dashboard-card">
+                <span className="card-label">Rows with errors</span>
+                <strong>{importPreview.errorCount}</strong>
+              </div>
+            </div>
+
+            <div className="content-panel">
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">REVIEW</p>
+                  <h3>Products detected</h3>
+                </div>
+                <span>
+                  {importPreview.groups.length} products · {importPreview.rowCount} rows
+                </span>
+              </div>
+
+              <div className="products-table-wrapper">
+                <table className="products-table import-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th>Handle</th>
+                      <th>Action</th>
+                      <th>Variants</th>
+                      <th>Validation</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {importPreview.groups.map((group) => (
+                      <tr key={group.handle}>
+                        <td className="product-title">{group.title}</td>
+                        <td>{group.handle}</td>
+                        <td>
+                          <span className="channel-label">
+                            {group.action}
+                          </span>
+                        </td>
+                        <td>{group.rows.length}</td>
+                        <td>
+                          {group.errors.length > 0 ? (
+                            <span className="import-error-label">
+                              {group.errors.length} issue(s)
+                            </span>
+                          ) : (
+                            <span className="import-valid-label">
+                              Ready
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="content-panel import-row-panel">
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">VARIANT DETAILS</p>
+                  <h3>Spreadsheet rows</h3>
+                </div>
+              </div>
+
+              <div className="products-table-wrapper">
+                <table className="products-table import-table">
+                  <thead>
+                    <tr>
+                      <th>CSV row</th>
+                      <th>Handle</th>
+                      <th>SKU</th>
+                      <th>Variant action</th>
+                      <th>Validation</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {importPreview.groups.flatMap((group) =>
+                      group.rows.map((row) => (
+                        <tr key={`${group.handle}-${row.rowNumber}`}>
+                          <td>{row.rowNumber}</td>
+                          <td>{row.handle || '—'}</td>
+                          <td>{row.sku || 'No SKU'}</td>
+                          <td>{row.variantAction}</td>
+                          <td>
+                            {row.errors.length > 0 ? (
+                              <div className="import-row-errors">
+                                {row.errors.map((error, index) => (
+                                  <span key={index}>{error}</span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="import-valid-label">
+                                Ready
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="import-notice">
+              <strong>Preview only — no products have been changed.</strong>
+              <p>
+                The next stage will connect this preview to the secure
+                Shopify import service. Rows with validation errors will
+                need to be corrected before importing.
+              </p>
+            </div>
+
+            <div className="import-actions">
+              <button
+                type="button"
+                className="import-secondary-button"
+                onClick={resetImporter}
+              >
+                Clear preview
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="products-page">
-      <div className="page-heading">
+      <div className="page-heading products-page-heading">
         <div>
           <p className="eyebrow">CATALOGUE</p>
           <h1>Products</h1>
@@ -190,6 +785,14 @@ export default function Products({
             Manage the products belonging to {currentBrand}.
           </p>
         </div>
+
+        <button
+          type="button"
+          className="import-primary-button"
+          onClick={() => setShowImporter(true)}
+        >
+          ↑ Import products
+        </button>
       </div>
 
       <div className="product-summary-grid">
