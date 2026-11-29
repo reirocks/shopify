@@ -19,12 +19,12 @@ function App() {
     password,
     setPassword,
     loading,
-    setLoading,
     error,
     setError,
     handleLogin,
     handleLogout: authLogout,
   } = useAuth();
+  
   // Page-specific state
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -49,170 +49,6 @@ function App() {
     setError,
     setSelectedProduct,
   });
-  
-  const [profile, setProfile] = useState(null);
-  const [memberships, setMemberships] = useState([]);
-  // Products
-  const [products, setProducts] = useState([]);
-  const [variants, setVariants] = useState([]);
-  const [productsLoading, setProductsLoading] = useState(false);
-  const [productsError, setProductsError] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [selectedProduct, setSelectedProduct] = useState(null);
-
-  // Orders
-  const [orders, setOrders] = useState([]);
-  const [ordersLoading, setOrdersLoading] = useState(false);
-  const [ordersError, setOrdersError] = useState('');
-
-  const [activePage, setActivePage] = useState('Dashboard');
-
-
-  // =========================================
-  // LOAD ACCOUNT, PRODUCTS AND ORDERS
-  // =========================================
-
-  useEffect(() => {
-    async function loadAccount() {
-      if (!session?.user) {
-        setProfile(null);
-        setMemberships([]);
-        setProducts([]);
-        setVariants([]);
-        setSelectedProduct(null);
-        setProductsError('');
-        setProductsLoading(false);
-        setOrders([]);
-        setOrdersError('');
-        setOrdersLoading(false);
-        return;
-      }
-
-      const userId = session.user.id;
-
-      setError('');
-      setSelectedProduct(null);
-
-      setProducts([]);
-      setVariants([]);
-      setProductsError('');
-      setProductsLoading(true);
-
-      setOrders([]);
-      setOrdersError('');
-      setOrdersLoading(false);
-
-      // Load profile
-      const { data: profileData, error: profileError } = await supabase
-        .from('profiles')
-        .select('display_name, platform_role')
-        .eq('id', userId)
-        .single();
-
-      if (profileError) {
-        setError(profileError.message);
-        setProductsLoading(false);
-        return;
-      }
-
-      // Load brand memberships
-      const { data: membershipData, error: membershipError } = await supabase
-        .from('brand_memberships')
-        .select('brand_id, role, brands(name, slug)')
-        .eq('user_id', userId);
-
-      if (membershipError) {
-        setError(membershipError.message);
-        setProductsLoading(false);
-        return;
-      }
-
-      setProfile(profileData);
-      setMemberships(membershipData ?? []);
-
-      const brandIds = (membershipData ?? []).map(
-        (membership) => membership.brand_id
-      );
-
-      // =========================================
-      // LOAD BRAND PRODUCTS
-      // =========================================
-
-      if (brandIds.length > 0) {
-        setProductsLoading(true);
-        setProductsError('');
-
-        const { data: productData, error: productError } = await supabase
-          .from('products')
-          .select(`
-            id,
-            title,
-            handle,
-            sales_channel,
-            status,
-            created_at,
-            description,
-            vendor,
-            product_type,
-            tags,
-            featured_image_url,
-            images,
-            shopify_updated_at
-          `)
-          .in('brand_id', brandIds)
-          .order('created_at', { ascending: false });
-
-        if (productError) {
-          setProductsError(productError.message);
-          setProducts([]);
-          setVariants([]);
-        } else {
-          const loadedProducts = productData ?? [];
-          setProducts(loadedProducts);
-
-          const productIds = loadedProducts.map(
-            (product) => product.id
-          );
-
-          if (productIds.length > 0) {
-            const { data: variantData, error: variantError } =
-              await supabase
-                .from('product_variants')
-                .select(`
-                  id,
-                  product_id,
-                  title,
-                  sku,
-                  barcode,
-                  price,
-                  compare_at_price,
-                  currency_code,
-                  options,
-                  inventory_quantity,
-                  inventory_tracked,
-                  inventory_policy
-                `)
-                .in('product_id', productIds);
-
-            if (variantError) {
-              setProductsError(
-                `Products loaded, but variant information could not be loaded: ${variantError.message}`
-              );
-              setVariants([]);
-            } else {
-              setVariants(variantData ?? []);
-            }
-          } else {
-            setVariants([]);
-          }
-        }
-      } else {
-        setProducts([]);
-        setVariants([]);
-      }
-
-      setProductsLoading(false);
 
 
 // =========================================
