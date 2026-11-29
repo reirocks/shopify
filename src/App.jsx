@@ -632,7 +632,7 @@ case 'Dashboard':
 />
 
       <main className="dashboard-main">
-        <<Topbar
+        <Topbar
   currentBrand={currentBrand}
   profile={profile}
 />
