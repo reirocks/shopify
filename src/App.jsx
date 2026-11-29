@@ -1,8 +1,7 @@
 
-
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from './hooks/useAuth';
-import { supabase } from './supabase';
+import { useVendorData } from './hooks/useVendorData';
 import './style.css';
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
@@ -26,7 +25,31 @@ function App() {
     handleLogin,
     handleLogout: authLogout,
   } = useAuth();
+  // Page-specific state
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [activePage, setActivePage] = useState('Dashboard');
 
+  // Vendor data
+  const {
+    profile,
+    memberships,
+    products,
+    variants,
+    productsLoading,
+    productsError,
+    orders,
+    setOrders,
+    ordersLoading,
+    ordersError,
+    resetVendorData,
+  } = useVendorData({
+    session,
+    setError,
+    setSelectedProduct,
+  });
+  
   const [profile, setProfile] = useState(null);
   const [memberships, setMemberships] = useState([]);
   // Products
@@ -191,97 +214,6 @@ function App() {
 
       setProductsLoading(false);
 
-      // =========================================
-      // LOAD BRAND ORDERS
-      // =========================================
-
-      setOrders([]);
-      setOrdersError('');
-      setOrdersLoading(true);
-
-      if (brandIds.length > 0) {
-        const { data: brandOrderData, error: brandOrderError } =
-          await supabase
-            .from('brand_orders')
-            .select(`
-              id,
-              order_id,
-              brand_id,
-              order_number,
-              ordered_at,
-              vendor_status,
-              subtotal,
-              currency,
-              shipping_address,
-              tracking_number,
-              shipping_carrier
-            `)
-            .in('brand_id', brandIds)
-            .order('ordered_at', { ascending: false });
-
-        if (brandOrderError) {
-          setOrdersError(brandOrderError.message);
-          setOrders([]);
-        } else {
-          const loadedBrandOrders = brandOrderData ?? [];
-
-          const orderIds = [
-            ...new Set(
-              loadedBrandOrders.map((order) => order.order_id)
-            ),
-          ];
-
-          if (orderIds.length > 0) {
-            const { data: itemData, error: itemError } = await supabase
-              .from('order_items')
-              .select(`
-                id,
-                order_id,
-                brand_id,
-                product_title,
-                variant_title,
-                sku,
-                quantity,
-                unit_price,
-                total_price
-              `)
-              .in('order_id', orderIds)
-              .in('brand_id', brandIds);
-
-            if (itemError) {
-              setOrdersError(itemError.message);
-              setOrders(loadedBrandOrders);
-            } else {
-              const loadedItems = itemData ?? [];
-
-              const ordersWithItems = loadedBrandOrders.map((order) => ({
-                ...order,
-                items: loadedItems.filter(
-                  (item) =>
-                    item.order_id === order.order_id &&
-                    item.brand_id === order.brand_id
-                ),
-              }));
-
-              setOrders(ordersWithItems);
-            }
-          } else {
-            setOrders([]);
-          }
-        }
-      } else {
-        setOrders([]);
-      }
-
-      setOrdersLoading(false);
-
-
-      setError('');
-    }
-
-    loadAccount();
-  }, [session]);
-
 
 // =========================================
 // LOGOUT
@@ -290,18 +222,7 @@ function App() {
 async function handleLogout() {
   await authLogout();
 
-  setProfile(null);
-  setMemberships([]);
-
-  setProducts([]);
-  setVariants([]);
-  setSelectedProduct(null);
-  setProductsError('');
-  setProductsLoading(false);
-
-  setOrders([]);
-  setOrdersError('');
-  setOrdersLoading(false);
+  resetVendorData();
 
   setPassword('');
   setSearchTerm('');
@@ -309,6 +230,7 @@ async function handleLogout() {
   setActivePage('Dashboard');
   setError('');
 }
+      
   // =========================================
   // LOADING SCREEN
   // =========================================
