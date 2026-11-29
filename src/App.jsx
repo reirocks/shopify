@@ -281,8 +281,7 @@ function App() {
 
       setOrdersLoading(false);
 
-      // Reset page after account loading
-      setActivePage('Dashboard');
+
       setError('');
     }
 
