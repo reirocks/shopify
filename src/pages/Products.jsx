@@ -125,14 +125,6 @@ function buildImportPreview(
     }
 
     if (
-      row.inventoryQuantity &&
-      (
-        !Number.isInteger(Number(row.inventoryQuantity)) ||
-        Number(row.inventoryQuantity) < 0
-      )
-    ) {
-      row.errors.push('Inventory quantity must be a non-negative whole number.');
-    }
 
     if (row.handle) {
       const handleKey = row.handle.toLowerCase();
@@ -286,8 +278,15 @@ const [isParsing, setIsParsing] = useState(false);
 const [authTest, setAuthTest] = useState(null);
 const [isTestingAuth, setIsTestingAuth] = useState(false);
 
-  function resetImporter() {
-    async function testImportAuthentication() {
+ 
+function resetImporter() {
+  setImportPreview(null);
+  setImportFileName('');
+  setImportError('');
+  setIsParsing(false);
+}
+
+async function testImportAuthentication() {
   setIsTestingAuth(true);
   setAuthTest(null);
 
@@ -333,11 +332,7 @@ const [isTestingAuth, setIsTestingAuth] = useState(false);
     setIsTestingAuth(false);
   }
 }
-    setImportPreview(null);
-    setImportFileName('');
-    setImportError('');
-    setIsParsing(false);
-  }
+
 
   function handleCsvFile(event) {
     const file = event.target.files?.[0];
