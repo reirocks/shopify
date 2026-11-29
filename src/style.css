@@ -865,3 +865,273 @@ button {
     font-size: 12px;
   }
 }
+
+
+/* =========================================
+   PRODUCT CSV IMPORTER
+========================================= */
+
+.products-page-heading {
+  align-items: center;
+  gap: 20px;
+}
+
+.import-primary-button,
+.import-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #171717;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.2s, color 0.2s;
+}
+
+.import-primary-button {
+  background: #171717;
+  color: #fff;
+}
+
+.import-primary-button:hover {
+  background: #383838;
+}
+
+.import-secondary-button {
+  background: #fff;
+  color: #171717;
+}
+
+.import-secondary-button:hover {
+  background: #f3f3f3;
+}
+
+.import-panel {
+  margin-top: 24px;
+}
+
+.import-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.import-section-heading h3 {
+  margin: 0 0 9px;
+}
+
+.import-section-heading p:not(.eyebrow) {
+  max-width: 620px;
+  margin: 0;
+  color: #777;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.import-help {
+  margin-top: 28px;
+  padding: 20px 22px;
+  background: #f7f7f7;
+  border: 1px solid #eee;
+  border-radius: 5px;
+}
+
+.import-help strong {
+  font-size: 13px;
+}
+
+.import-help ul {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  color: #666;
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+.import-upload-section {
+  margin-top: 34px;
+  margin-bottom: 18px;
+}
+
+.import-file-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 170px;
+  padding: 25px;
+  border: 1px dashed #bbb;
+  border-radius: 6px;
+  background: #fafafa;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.import-file-label:hover {
+  background: #f3f3f3;
+  border-color: #777;
+}
+
+.import-file-label input {
+  display: none;
+}
+
+.import-file-label strong {
+  font-size: 14px;
+}
+
+.import-file-label > span:last-of-type {
+  color: #888;
+  font-size: 11px;
+}
+
+.import-file-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #ddd;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 20px;
+}
+
+.import-file-name {
+  margin: 14px 0 0;
+  color: #777;
+  font-size: 12px;
+}
+
+.import-file-name strong {
+  color: #171717;
+}
+
+.import-error {
+  margin-top: 18px;
+}
+
+.import-preview {
+  margin-top: 36px;
+}
+
+.import-preview-heading {
+  margin-bottom: 20px;
+}
+
+.import-preview-heading h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.import-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.import-summary-grid .dashboard-card {
+  min-height: 110px;
+  padding: 18px;
+}
+
+.import-summary-grid .dashboard-card strong {
+  font-size: 25px;
+}
+
+.import-preview > .content-panel {
+  margin-bottom: 18px;
+}
+
+.import-table {
+  min-width: 700px;
+}
+
+.import-valid-label {
+  color: #34734a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.import-error-label {
+  color: #b43d32;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.import-row-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 300px;
+  white-space: normal;
+  color: #b43d32;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.import-notice {
+  margin-top: 22px;
+  padding: 20px 22px;
+  border: 1px solid #e5e5e5;
+  background: #f7f7f7;
+  border-radius: 5px;
+}
+
+.import-notice strong {
+  font-size: 13px;
+}
+
+.import-notice p {
+  margin: 8px 0 0;
+  color: #777;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.import-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+@media (max-width: 900px) {
+  .import-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .products-page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .import-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .import-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .import-summary-grid .dashboard-card {
+    min-height: 100px;
+    padding: 14px;
+  }
+
+  .import-summary-grid .dashboard-card strong {
+    font-size: 22px;
+  }
+
+  .import-panel {
+    padding: 20px;
+  }
+}
