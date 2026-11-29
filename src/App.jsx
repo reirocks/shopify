@@ -5,6 +5,7 @@ import { supabase } from './supabase';
 import './style.css';
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
+import Orders from './pages/Orders';
 
 function App() {
   const [session, setSession] = useState(null);
@@ -533,10 +534,6 @@ case 'Dashboard':
       // PRODUCTS
       // =========================================
 
-      // =========================================
-      // PRODUCTS
-      // =========================================
-
       case 'Products':
         return (
           <Products
@@ -565,36 +562,13 @@ case 'Dashboard':
 
       case 'Orders':
         return (
-          <section className="content-panel">
-            <p className="eyebrow">SALES</p>
-            <h1>Orders</h1>
-            <p>
-              Orders containing {currentBrand} products will appear here.
-            </p>
-
-            {ordersError && (
-              <p className="error-message">{ordersError}</p>
-            )}
-
-            {ordersLoading ? (
-              <div className="empty-state">
-                Loading orders...
-              </div>
-            ) : (
-              <div className="empty-state">
-                <h3>
-                  {orders.length > 0
-                    ? `${orders.length} orders loaded`
-                    : 'No orders yet'}
-                </h3>
-                <p>
-                  {orders.length > 0
-                    ? 'Your brand orders have been loaded successfully. The order display is our next step.'
-                    : 'Orders containing your brand products will appear here.'}
-                </p>
-              </div>
-            )}
-          </section>
+          <Orders
+            orders={orders}
+            ordersLoading={ordersLoading}
+            ordersError={ordersError}
+            currentBrand={currentBrand}
+            formatPrice={formatPrice}
+          />
         );
 
       // =========================================
