@@ -825,7 +825,6 @@ async function importProductsToShopify() {
     )}
   </div>
 )}
-</div>
           <div className="import-section-heading">
             <div>
               <p className="eyebrow">STEP 01</p>
