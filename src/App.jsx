@@ -442,8 +442,17 @@ case 'Dashboard':
     />
   );
 case 'Admin':
+  if (!isPlatformAdmin) {
+    return (
+      <div className="page-content">
+        <h1>Access denied</h1>
+        <p>You do not have platform administrator permissions.</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="page-content">
+    <div>
       <h1>Platform Administration</h1>
       <p>Manage platform vendors and settings.</p>
     </div>
@@ -547,6 +556,7 @@ case 'Admin':
   activePage={activePage}
   setActivePage={setActivePage}
   handleLogout={handleLogout}
+  isPlatformAdmin={isPlatformAdmin}
 />
 
       <main className="dashboard-main">
