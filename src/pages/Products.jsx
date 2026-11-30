@@ -911,7 +911,7 @@ async function importProductsToShopify() {
         `Shopify import failed (${response.status}).`
       );
     }
-
+    await refreshProducts();
   } catch (error) {
     setLiveImportError(
       error.message || 'Unable to import products into Shopify.'
