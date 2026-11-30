@@ -3166,6 +3166,65 @@ if (url.pathname === "/api/products-update") {
       throw new Error("Product tags must be an array of text values");
     }
 
+
+    // Prepare and validate all variant updates before saving anything.
+    const existingVariantIds = new Set(
+      existingProduct.variants.nodes.map(variant => variant.id)
+    );
+
+    const updatedVariantIds = new Set();
+
+    const variantInputs = variants.map(variant => {
+      const shopifyVariantId = variant.shopify_variant_id;
+
+      if (
+        !shopifyVariantId ||
+        !existingVariantIds.has(shopifyVariantId)
+      ) {
+        throw new Error(
+          "A submitted Shopify variant does not belong to this product"
+        );
+      }
+
+      if (updatedVariantIds.has(shopifyVariantId)) {
+        throw new Error("Duplicate variant submitted");
+      }
+
+      updatedVariantIds.add(shopifyVariantId);
+
+      const price = Number(variant.price);
+
+      if (!Number.isFinite(price) || price < 0) {
+        throw new Error("Every variant must have a valid price");
+      }
+
+      const compareAtPrice =
+        variant.compareAtPrice === "" ||
+        variant.compareAtPrice == null
+          ? null
+          : String(variant.compareAtPrice);
+
+      if (
+        compareAtPrice !== null &&
+        (!Number.isFinite(Number(compareAtPrice)) ||
+          Number(compareAtPrice) < 0)
+      ) {
+        throw new Error("Compare-at price must be a valid non-negative number");
+      }
+
+      return {
+        id: shopifyVariantId,
+        price: String(price),
+        inventoryPolicy: "CONTINUE",
+        barcode: String(variant.barcode ?? "").trim(),
+        compareAtPrice,
+        inventoryItem: {
+          sku: String(variant.sku ?? "").trim()
+        }
+      };
+    });
+
+    // Update product details.
     const productMutation = `
       mutation UpdateVendorProduct($product: ProductUpdateInput!) {
         productUpdate(product: $product) {
@@ -3201,46 +3260,7 @@ if (url.pathname === "/api/products-update") {
       "Product update"
     );
 
-    // Update existing variants only. No variants are created or deleted here.
-    const existingVariantIds = new Set(
-      existingProduct.variants.nodes.map(variant => variant.id)
-    );
-
-    const updatedVariantIds = new Set();
-
-    const variantInputs = variants.map(variant => {
-      if (!existingVariantIds.has(variant.id)) {
-        throw new Error(
-          "A submitted variant does not belong to this product"
-        );
-      }
-
-      if (updatedVariantIds.has(variant.id)) {
-        throw new Error("Duplicate variant submitted");
-      }
-
-      updatedVariantIds.add(variant.id);
-
-      const price = Number(variant.price);
-
-      if (!Number.isFinite(price) || price < 0) {
-        throw new Error("Every variant must have a valid price");
-      }
-
-      const input = {
-        id: variant.id,
-        price: String(variant.price),
-        inventoryPolicy: "CONTINUE",
-        barcode: String(variant.barcode ?? ""),
-        compareAtPrice: variant.compareAtPrice === "" ||
-          variant.compareAtPrice == null
-            ? null
-            : String(variant.compareAtPrice)
-      };
-
-      return input;
-    });
-
+    // Update existing variants only. No variants are created or deleted.
     if (variantInputs.length) {
       const variantMutation = `
         mutation UpdateVendorVariants(
@@ -3275,6 +3295,9 @@ if (url.pathname === "/api/products-update") {
         "Variant update"
       );
     }
+
+
+    
 
     // Synchronise Shopify changes back to Supabase.
     const syncResponse = await syncShopifyProducts(true);
