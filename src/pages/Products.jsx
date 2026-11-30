@@ -378,6 +378,119 @@ const removeCreateVariant = (index) => {
     variants: current.variants.filter((_, i) => i !== index),
   }));
 };
+
+// =========================================
+// CREATE PRODUCT - PREPARE IMPORT PREVIEW
+// =========================================
+
+function prepareCreateProduct() {
+  setCreateError('');
+
+  const title = createForm.title.trim();
+  const handle = createForm.handle.trim().toLowerCase();
+
+  if (!title) {
+    setCreateError('Please enter a product title.');
+    return;
+  }
+
+  if (!handle) {
+    setCreateError('Please enter a product handle.');
+    return;
+  }
+
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(handle)) {
+    setCreateError(
+      'The handle must contain lowercase letters, numbers and hyphens only.'
+    );
+    return;
+  }
+
+  if (
+    products.some(
+      (product) => product.handle?.toLowerCase() === handle
+    )
+  ) {
+    setCreateError(
+      'A product with this handle already exists in your brand.'
+    );
+    return;
+  }
+
+  if (!createForm.variants.length) {
+    setCreateError('Please add at least one variant.');
+    return;
+  }
+
+  const optionNames = [
+    createForm.option1Name.trim(),
+    createForm.option2Name.trim(),
+    createForm.option3Name.trim(),
+  ];
+
+  for (let i = 0; i < createForm.variants.length; i++) {
+    const variant = createForm.variants[i];
+
+    if (variant.price === '' || Number(variant.price) < 0) {
+      setCreateError(`Please enter a valid price for Variant ${i + 1}.`);
+      return;
+    }
+
+    for (let optionIndex = 0; optionIndex < 3; optionIndex++) {
+      if (
+        optionNames[optionIndex] &&
+        !variant[`option${optionIndex + 1}Value`].trim()
+      ) {
+        setCreateError(
+          `Please enter ${optionNames[optionIndex]} for Variant ${i + 1}.`
+        );
+        return;
+      }
+    }
+  }
+
+  const rows = createForm.variants.map((variant) => ({
+    handle,
+    title,
+    description: createForm.description,
+    productType: createForm.productType,
+    tags: createForm.tags,
+    status: createForm.status.toUpperCase(),
+    sku: variant.sku.trim(),
+    barcode: variant.barcode.trim(),
+    price: variant.price,
+    compareAtPrice: variant.compareAtPrice,
+    option1Name: optionNames[0],
+    option1Value: variant.option1Value.trim(),
+    option2Name: optionNames[1],
+    option2Value: variant.option2Value.trim(),
+    option3Name: optionNames[2],
+    option3Value: variant.option3Value.trim(),
+  }));
+
+  setImportPreview({
+    groups: [
+      {
+        handle,
+        title,
+        rows,
+        action: 'New product',
+      },
+    ],
+    rowCount: rows.length,
+    errorCount: 0,
+  });
+
+  setImportFileName(`${title} (New product)`);
+  setImportError('');
+  setImportValidation(null);
+  setValidationError('');
+  setLiveImportResult(null);
+  setLiveImportError('');
+
+  setShowCreateForm(false);
+  setShowImporter(true);
+}
   
 // =========================================
 // CREATE PRODUCT - FORM HANDLERS
@@ -1386,7 +1499,7 @@ if (showCreateForm) {
           type="button"
           className="import-primary-button"
           disabled={createLoading}
-          onClick={() => setCreateError('Form layout is ready. Product validation will be connected in the next step.')}
+          onClick={prepareCreateProduct}
         >
           Review product
         </button>
