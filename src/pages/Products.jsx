@@ -292,6 +292,16 @@ const [importFileName, setImportFileName] = useState('');
 const [importError, setImportError] = useState('');
 const [isParsing, setIsParsing] = useState(false);
 
+// =========================================
+// PRODUCT DETAIL EDITOR
+// =========================================
+
+const [isEditingProduct, setIsEditingProduct] = useState(false);
+const [productEditForm, setProductEditForm] = useState(null);
+const [productSaveLoading, setProductSaveLoading] = useState(false);
+const [productSaveError, setProductSaveError] = useState('');
+const [productSaveSuccess, setProductSaveSuccess] = useState('');
+  
   // =========================================
 // CREATE PRODUCT - FORM STATE
 // =========================================
@@ -833,6 +843,117 @@ function handleImageDrop(targetImageId) {
   setDraggedImageId(null);
   reorderProductImages(reorderedImages);
 }
+
+function startEditingProduct() {
+  const product = selectedProduct;
+  const productVariants = getProductVariants(product.id);
+
+  setProductEditForm({
+    title: product.title || '',
+    description: product.description || '',
+    productType: product.product_type || '',
+    tags: Array.isArray(product.tags)
+      ? product.tags.join(', ')
+      : '',
+    status: product.status || 'draft',
+    variants: productVariants.map((variant) => ({
+      id: variant.id,
+      shopify_variant_id: variant.shopify_variant_id,
+      title: variant.title || '',
+      options: variant.options || [],
+      sku: variant.sku || '',
+      barcode: variant.barcode || '',
+      price: variant.price ?? '',
+      compareAtPrice: variant.compare_at_price ?? '',
+    })),
+  });
+
+  setProductSaveError('');
+  setProductSaveSuccess('');
+  setIsEditingProduct(true);
+}
+
+
+async function saveProductDetails() {
+  if (
+    !session?.access_token ||
+    !currentBrandId ||
+    !selectedProduct?.id ||
+    !productEditForm
+  ) {
+    setProductSaveError('Missing login session or product information.');
+    return;
+  }
+
+  setProductSaveLoading(true);
+  setProductSaveError('');
+  setProductSaveSuccess('');
+
+  try {
+    const payload = {
+      brandId: currentBrandId,
+      productId: selectedProduct.id,
+
+      product: {
+        title: productEditForm.title.trim(),
+        description: productEditForm.description,
+        productType: productEditForm.productType.trim(),
+        tags: productEditForm.tags
+          .split(',')
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+        status: productEditForm.status,
+      },
+
+      variants: productEditForm.variants.map((variant) => ({
+        shopify_variant_id: variant.shopify_variant_id,
+        sku: variant.sku,
+        barcode: variant.barcode,
+        price: variant.price,
+        compareAtPrice: variant.compareAtPrice,
+      })),
+    };
+
+    const response = await fetch(
+      'https://multi-brand-platform.rei-12e.workers.dev/api/products-update',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        result.details || result.error || 'Product update failed.'
+      );
+    }
+
+    await refreshProducts();
+
+    setIsEditingProduct(false);
+    setProductEditForm(null);
+    setProductSaveSuccess('Product details saved successfully.');
+
+  } catch (error) {
+    setProductSaveError(error.message || 'Product update failed.');
+  } finally {
+    setProductSaveLoading(false);
+  }
+}
+
+function cancelProductEditing() {
+  setIsEditingProduct(false);
+  setProductEditForm(null);
+  setProductSaveError('');
+  setProductSaveSuccess('');
+}
+
   
   // =========================================
 // SHOPIFY IMPORT VALIDATION STATE
