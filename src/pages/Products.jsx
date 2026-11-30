@@ -391,61 +391,6 @@ function makeProductHandle(value) {
     .replace(/^-|-$/g, '');
 }
 
-function updateCreateField(field, value) {
-  setCreateForm((previous) => {
-    const updated = {
-      ...previous,
-      [field]: value,
-    };
-
-    // Automatically suggest a handle while creating the title.
-    // Once the user edits the handle, it will no longer be overwritten.
-    if (field === 'title' && !previous.handle) {
-      updated.handle = makeProductHandle(value);
-    }
-
-    return updated;
-  });
-}
-
-function updateCreateVariant(index, field, value) {
-  setCreateForm((previous) => ({
-    ...previous,
-    variants: previous.variants.map((variant, variantIndex) =>
-      variantIndex === index
-        ? { ...variant, [field]: value }
-        : variant
-    ),
-  }));
-}
-
-function addCreateVariant() {
-  setCreateForm((previous) => ({
-    ...previous,
-    variants: [
-      ...previous.variants,
-      {
-        option1Value: '',
-        option2Value: '',
-        option3Value: '',
-        sku: '',
-        barcode: '',
-        price: '',
-        compareAtPrice: '',
-      },
-    ],
-  }));
-}
-
-function removeCreateVariant(index) {
-  setCreateForm((previous) => ({
-    ...previous,
-    variants: previous.variants.filter(
-      (_, variantIndex) => variantIndex !== index
-    ),
-  }));
-}
-
 function resetCreateForm() {
   setCreateForm({
     title: '',
