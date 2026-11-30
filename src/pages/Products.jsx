@@ -1750,28 +1750,27 @@ async function importProductsToShopify() {
   <div className="content-panel">
     <h3>Description</h3>
 
-            <div className="product-description">
-              {product.description ? (
-                <div
-                  dangerouslySetInnerHTML={{
-                    __html: product.description,
-                  }}
-                />
-              ) : (
-                <p>No description available.</p>
-              )}
-            </div>
+    <div className="product-description">
+      {product.description ? (
+        <div
+          dangerouslySetInnerHTML={{
+            __html: product.description,
+          }}
+        />
+      ) : (
+        <p>No description available.</p>
+      )}
+    </div>
 
-            {Array.isArray(product.tags) && product.tags.length > 0 && (
-              <div className="product-tags">
-                {product.tags.map((tag) => (
-                  <span key={tag}>{tag}</span>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-        )}
+    {Array.isArray(product.tags) && product.tags.length > 0 && (
+      <div className="product-tags">
+        {product.tags.map((tag) => (
+          <span key={tag}>{tag}</span>
+        ))}
+      </div>
+    )}
+  </div>
+)}
 
           {!isEditingProduct && (
         <div className="content-panel product-variants-panel">
