@@ -2884,6 +2884,722 @@ if (url.pathname === "/api/products-publication") {
       }
     }
 
+
+    // =========================================
+    // VENDOR PRODUCT IMAGE MANAGEMENT
+    // =========================================
+
+    if (url.pathname === "/api/products-images") {
+      if (request.method !== "POST") {
+        return Response.json(
+          { error: "Method not allowed" },
+          { status: 405 }
+        );
+      }
+
+      try {
+        // 1. Authenticate the Supabase user
+        const authorization = request.headers.get("Authorization");
+
+        if (!authorization?.startsWith("Bearer ")) {
+          return Response.json(
+            { error: "Missing authentication token" },
+            { status: 401 }
+          );
+        }
+
+        const userToken = authorization.slice(7);
+
+        const authResponse = await fetch(
+          `${env.SUPABASE_URL}/auth/v1/user`,
+          {
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${userToken}`
+            }
+          }
+        );
+
+        if (!authResponse.ok) {
+          return Response.json(
+            { error: "Invalid or expired session" },
+            { status: 401 }
+          );
+        }
+
+        const user = await authResponse.json();
+
+        if (!user?.id) {
+          return Response.json(
+            { error: "Unable to identify user" },
+            { status: 401 }
+          );
+        }
+
+        // 2. Read the request
+        const isMultipart = (
+          request.headers.get("Content-Type") || ""
+        ).includes("multipart/form-data");
+
+        let body;
+        let uploadedFile = null;
+
+        if (isMultipart) {
+          const formData = await request.formData();
+
+          body = {
+            brandId: formData.get("brandId"),
+            productId: formData.get("productId"),
+            action: formData.get("action"),
+            imageUrl: formData.get("imageUrl"),
+            mediaId: formData.get("mediaId"),
+            mediaOrder: formData.get("mediaOrder")
+              ? JSON.parse(formData.get("mediaOrder"))
+              : null
+          };
+
+          uploadedFile = formData.get("file");
+        } else {
+          body = await request.json();
+        }
+
+        const {
+          brandId,
+          productId,
+          action
+        } = body;
+
+        if (!brandId || !productId || !action) {
+          return Response.json(
+            { error: "Brand ID, product ID and action are required" },
+            { status: 400 }
+          );
+        }
+
+        if (!["add", "remove", "reorder"].includes(action)) {
+          return Response.json(
+            { error: "Unsupported image action" },
+            { status: 400 }
+          );
+        }
+
+        // 3. Verify brand membership
+        const membershipUrl = new URL(
+          `${env.SUPABASE_URL}/rest/v1/brand_memberships`
+        );
+
+        membershipUrl.searchParams.set("select", "brand_id,role");
+        membershipUrl.searchParams.set("user_id", `eq.${user.id}`);
+        membershipUrl.searchParams.set("brand_id", `eq.${brandId}`);
+
+        const membershipResponse = await fetch(
+          membershipUrl,
+          {
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+            }
+          }
+        );
+
+        if (!membershipResponse.ok) {
+          throw new Error("Could not verify brand membership");
+        }
+
+        const memberships = await membershipResponse.json();
+
+        if (!memberships.length) {
+          return Response.json(
+            { error: "You do not have access to this brand" },
+            { status: 403 }
+          );
+        }
+
+        // 4. Retrieve the verified product
+        const productUrl = new URL(
+          `${env.SUPABASE_URL}/rest/v1/products`
+        );
+
+        productUrl.searchParams.set(
+          "select",
+          "id,brand_id,shopify_product_id,title"
+        );
+        productUrl.searchParams.set("id", `eq.${productId}`);
+        productUrl.searchParams.set("brand_id", `eq.${brandId}`);
+
+        const productResponse = await fetch(
+          productUrl,
+          {
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+            }
+          }
+        );
+
+        if (!productResponse.ok) {
+          throw new Error("Could not retrieve product");
+        }
+
+        const productRows = await productResponse.json();
+        const productRecord = productRows[0];
+
+        if (!productRecord || !productRecord.shopify_product_id) {
+          return Response.json(
+            { error: "Shopify product not found for this brand" },
+            { status: 404 }
+          );
+        }
+
+        // 5. Retrieve the verified brand
+        const brandUrl = new URL(
+          `${env.SUPABASE_URL}/rest/v1/brands`
+        );
+
+        brandUrl.searchParams.set("select", "id,name");
+        brandUrl.searchParams.set("id", `eq.${brandId}`);
+
+        const brandResponse = await fetch(
+          brandUrl,
+          {
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+            }
+          }
+        );
+
+        if (!brandResponse.ok) {
+          throw new Error("Could not retrieve brand");
+        }
+
+        const brands = await brandResponse.json();
+        const brand = brands[0];
+
+        if (!brand) {
+          return Response.json(
+            { error: "Brand not found" },
+            { status: 404 }
+          );
+        }
+
+        // 6. Authenticate with Shopify
+        const tokenResponse = await fetch(
+          `https://${env.SHOPIFY_STORE_DOMAIN}/admin/oauth/access_token`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              grant_type: "client_credentials",
+              client_id: env.SHOPIFY_CLIENT_ID,
+              client_secret: env.SHOPIFY_CLIENT_SECRET
+            })
+          }
+        );
+
+        if (!tokenResponse.ok) {
+          throw new Error("Could not authenticate with Shopify");
+        }
+
+        const tokenData = await tokenResponse.json();
+        const shopifyToken = tokenData.access_token;
+
+        if (!shopifyToken) {
+          throw new Error("Shopify did not return an access token");
+        }
+
+        // 7. Verify required Shopify permissions
+        const grantedScopes = String(tokenData.scope || "")
+          .split(",")
+          .map(scope => scope.trim())
+          .filter(Boolean);
+
+        if (
+          !grantedScopes.includes("write_products") ||
+          !grantedScopes.includes("write_files")
+        ) {
+          return Response.json(
+            {
+              error: "Required Shopify image permissions are missing",
+              grantedScopes
+            },
+            { status: 403 }
+          );
+        }
+
+        // 8. Shopify GraphQL helper
+        const shopifyGraphQL = async (query, variables = {}) => {
+          const response = await fetch(
+            `https://${env.SHOPIFY_STORE_DOMAIN}/admin/api/2026-10/graphql.json`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Shopify-Access-Token": shopifyToken
+              },
+              body: JSON.stringify({ query, variables })
+            }
+          );
+
+          const result = await response.json();
+
+          if (!response.ok || result.errors?.length) {
+            throw new Error(
+              result.errors?.map(item => item.message).join("; ") ||
+              "Shopify request failed"
+            );
+          }
+
+          return result.data;
+        };
+
+        // 9. Verify Shopify product ownership and retrieve its media
+        const productMediaQuery = `
+          query GetProductMedia($id: ID!) {
+            product(id: $id) {
+              id
+              title
+              vendor
+              media(first: 250) {
+                nodes {
+                  id
+                  mediaContentType
+                  ... on MediaImage {
+                    image {
+                      url
+                      altText
+                    }
+                  }
+                }
+              }
+            }
+          }
+        `;
+
+        const mediaData = await shopifyGraphQL(
+          productMediaQuery,
+          { id: productRecord.shopify_product_id }
+        );
+
+        const shopifyProduct = mediaData.product;
+
+        if (!shopifyProduct) {
+          return Response.json(
+            { error: "Shopify product could not be found" },
+            { status: 404 }
+          );
+        }
+
+        if (shopifyProduct.vendor !== brand.name) {
+          return Response.json(
+            { error: "This product does not belong to your brand" },
+            { status: 403 }
+          );
+        }
+
+        // 10. Add an image
+        if (action === "add") {
+          let imageUrl = null;
+          let altText = "";
+
+          if (uploadedFile) {
+            // Local file upload
+            const allowedTypes = [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/gif"
+            ];
+
+            if (!allowedTypes.includes(uploadedFile.type)) {
+              return Response.json(
+                { error: "Unsupported image format" },
+                { status: 400 }
+              );
+            }
+
+            if (uploadedFile.size > 10 * 1024 * 1024) {
+              return Response.json(
+                { error: "Image must be 10 MB or smaller" },
+                { status: 400 }
+              );
+            }
+
+            const extension = {
+              "image/jpeg": "jpg",
+              "image/png": "png",
+              "image/webp": "webp",
+              "image/gif": "gif"
+            }[uploadedFile.type];
+
+            const storagePath =
+              `${brandId}/${productId}/${crypto.randomUUID()}.${extension}`;
+
+            const storageResponse = await fetch(
+              `${env.SUPABASE_URL}/storage/v1/object/product-images/${storagePath}`,
+              {
+                method: "POST",
+                headers: {
+                  apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+                  Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+                  "Content-Type": uploadedFile.type,
+                  "x-upsert": "false"
+                },
+                body: await uploadedFile.arrayBuffer()
+              }
+            );
+
+            if (!storageResponse.ok) {
+              throw new Error(
+                `Supabase image upload failed: ${await storageResponse.text()}`
+              );
+            }
+
+            imageUrl =
+              `${env.SUPABASE_URL}/storage/v1/object/public/product-images/${storagePath}`;
+
+            altText = uploadedFile.name || productRecord.title;
+          } else {
+            // Image supplied by URL
+            imageUrl = String(body.imageUrl || "").trim();
+
+            if (!imageUrl) {
+              return Response.json(
+                { error: "An image URL or uploaded file is required" },
+                { status: 400 }
+              );
+            }
+
+            let parsedUrl;
+
+            try {
+              parsedUrl = new URL(imageUrl);
+            } catch {
+              return Response.json(
+                { error: "Invalid image URL" },
+                { status: 400 }
+              );
+            }
+
+            if (parsedUrl.protocol !== "https:") {
+              return Response.json(
+                { error: "Image URLs must use HTTPS" },
+                { status: 400 }
+              );
+            }
+
+            altText = productRecord.title;
+          }
+
+          // Register the image in Shopify's file library
+          const createFileMutation = `
+            mutation CreateProductImage($files: [FileCreateInput!]!) {
+              fileCreate(files: $files) {
+                files {
+                  id
+                  fileStatus
+                  alt
+                }
+                userErrors {
+                  field
+                  message
+                }
+              }
+            }
+          `;
+
+          const createData = await shopifyGraphQL(
+            createFileMutation,
+            {
+              files: [{
+                originalSource: imageUrl,
+                contentType: "IMAGE",
+                alt: altText
+              }]
+            }
+          );
+
+          const createPayload = createData.fileCreate;
+
+          if (createPayload.userErrors?.length) {
+            throw new Error(
+              createPayload.userErrors.map(item => item.message).join("; ")
+            );
+          }
+
+          const createdFile = createPayload.files?.[0];
+
+          if (!createdFile?.id) {
+            throw new Error("Shopify did not return the image file ID");
+          }
+
+          // Wait for Shopify to finish processing the image
+          let fileStatus = createdFile.fileStatus;
+          let attempts = 0;
+
+          while (fileStatus !== "READY" && attempts < 15) {
+            if (fileStatus === "FAILED") {
+              throw new Error("Shopify image processing failed");
+            }
+
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            const statusData = await shopifyGraphQL(
+              `
+                query CheckImageStatus($id: ID!) {
+                  node(id: $id) {
+                    ... on File {
+                      fileStatus
+                    }
+                  }
+                }
+              `,
+              { id: createdFile.id }
+            );
+
+            fileStatus = statusData.node?.fileStatus;
+            attempts++;
+          }
+
+          if (fileStatus !== "READY") {
+            throw new Error(
+              "Shopify image is still processing. Please try again shortly."
+            );
+          }
+
+          // Attach the ready file to the verified product
+          const attachMutation = `
+            mutation AttachImage($files: [FileUpdateInput!]!) {
+              fileUpdate(files: $files) {
+                files {
+                  id
+                }
+                userErrors {
+                  field
+                  message
+                }
+              }
+            }
+          `;
+
+          const attachData = await shopifyGraphQL(
+            attachMutation,
+            {
+              files: [{
+                id: createdFile.id,
+                referencesToAdd: [shopifyProduct.id]
+              }]
+            }
+          );
+
+          const attachPayload = attachData.fileUpdate;
+
+          if (attachPayload.userErrors?.length) {
+            throw new Error(
+              attachPayload.userErrors.map(item => item.message).join("; ")
+            );
+          }
+        }
+
+        // 11. Remove an image from this product only
+        if (action === "remove") {
+          const mediaId = String(body.mediaId || "");
+
+          const matchingImage = shopifyProduct.media.nodes.find(
+            item =>
+              item.id === mediaId &&
+              item.mediaContentType === "IMAGE"
+          );
+
+          if (!matchingImage) {
+            return Response.json(
+              { error: "Image not found on this product" },
+              { status: 404 }
+            );
+          }
+
+          const removeMutation = `
+            mutation RemoveProductImage($files: [FileUpdateInput!]!) {
+              fileUpdate(files: $files) {
+                files {
+                  id
+                }
+                userErrors {
+                  field
+                  message
+                }
+              }
+            }
+          `;
+
+          const removeData = await shopifyGraphQL(
+            removeMutation,
+            {
+              files: [{
+                id: mediaId,
+                referencesToRemove: [shopifyProduct.id]
+              }]
+            }
+          );
+
+          const removePayload = removeData.fileUpdate;
+
+          if (removePayload.userErrors?.length) {
+            throw new Error(
+              removePayload.userErrors.map(item => item.message).join("; ")
+            );
+          }
+        }
+
+        // 12. Reorder product images
+        if (action === "reorder") {
+          const requestedOrder = body.mediaOrder;
+
+          if (
+            !Array.isArray(requestedOrder) ||
+            requestedOrder.length === 0
+          ) {
+            return Response.json(
+              { error: "A valid image order is required" },
+              { status: 400 }
+            );
+          }
+
+          const currentImages = shopifyProduct.media.nodes.filter(
+            item => item.mediaContentType === "IMAGE"
+          );
+
+          const currentIds = currentImages.map(item => item.id);
+
+          if (
+            requestedOrder.length !== currentIds.length ||
+            new Set(requestedOrder).size !== currentIds.length ||
+            requestedOrder.some(id => !currentIds.includes(id))
+          ) {
+            return Response.json(
+              { error: "The requested image order does not match this product's gallery" },
+              { status: 400 }
+            );
+          }
+
+          const moves = requestedOrder
+            .map((id, index) => ({
+              id,
+              newPosition: String(index)
+            }))
+            .filter(move =>
+              currentIds.indexOf(move.id) !== Number(move.newPosition)
+            );
+
+          if (moves.length) {
+            const reorderMutation = `
+              mutation ReorderProductImages(
+                $id: ID!,
+                $moves: [MoveInput!]!
+              ) {
+                productReorderMedia(id: $id, moves: $moves) {
+                  job {
+                    id
+                  }
+                  mediaUserErrors {
+                    field
+                    message
+                  }
+                }
+              }
+            `;
+
+            const reorderData = await shopifyGraphQL(
+              reorderMutation,
+              {
+                id: shopifyProduct.id,
+                moves
+              }
+            );
+
+            const reorderPayload = reorderData.productReorderMedia;
+
+            if (reorderPayload.mediaUserErrors?.length) {
+              throw new Error(
+                reorderPayload.mediaUserErrors
+                  .map(item => item.message)
+                  .join("; ")
+              );
+            }
+
+            // Wait for Shopify's asynchronous reorder job
+            const jobId = reorderPayload.job?.id;
+
+            if (jobId) {
+              let jobDone = false;
+              let attempts = 0;
+
+              while (!jobDone && attempts < 15) {
+                await new Promise(resolve => setTimeout(resolve, 1000));
+
+                const jobData = await shopifyGraphQL(
+                  `
+                    query CheckReorderJob($id: ID!) {
+                      node(id: $id) {
+                        ... on Job {
+                          done
+                        }
+                      }
+                    }
+                  `,
+                  { id: jobId }
+                );
+
+                jobDone = jobData.node?.done === true;
+                attempts++;
+              }
+
+              if (!jobDone) {
+                return Response.json({
+                  success: true,
+                  message: "Shopify accepted the image reorder. It is still processing.",
+                  jobId
+                });
+              }
+            }
+          }
+        }
+
+        // 13. Synchronize the updated Shopify gallery to Supabase
+        const syncResponse = await syncShopifyProducts(true);
+        const syncResult = await syncResponse.json();
+
+        if (!syncResponse.ok) {
+          return Response.json(
+            {
+              error: "Shopify image operation succeeded, but Supabase synchronization failed",
+              details: syncResult
+            },
+            { status: 502 }
+          );
+        }
+
+        return Response.json({
+          success: true,
+          action,
+          message: "Product images updated successfully",
+          syncResult
+        });
+
+      } catch (error) {
+        return Response.json(
+          {
+            error: "Product image operation failed",
+            details: error.message
+          },
+          { status: 500 }
+        );
+      }
+    }
+
+    
     // =========================================
     // UNKNOWN API ROUTES
     // =========================================
