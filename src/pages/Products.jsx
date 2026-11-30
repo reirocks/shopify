@@ -823,40 +823,9 @@ async function importProductsToShopify() {
         <p>{authTest.error}</p>
       </>
     )}
-
-    </div>
-  )}
-
-  {liveImportError && (
-    <p className="error-message">
-      {liveImportError}
-    </p>
-  )}
-
-  {liveImportResult && (
-    <div className="import-help">
-      <strong>
-        {liveImportResult.success
-          ? 'Shopify import completed'
-          : 'Shopify import finished with errors'}
-      </strong>
-
-      <p>Products created: {liveImportResult.productsCreated ?? 0}</p>
-      <p>Products updated: {liveImportResult.productsUpdated ?? 0}</p>
-      <p>Variants created: {liveImportResult.variantsCreated ?? 0}</p>
-      <p>Variants updated: {liveImportResult.variantsUpdated ?? 0}</p>
-      <p>Products failed: {liveImportResult.productsFailed ?? 0}</p>
-
-      {liveImportResult.failedProducts?.map((item, index) => (
-        <p key={`${item.handle}-${index}`} className="error-message">
-          {item.handle}: {item.error}
-        </p>
-      ))}
-    </div>
-  )}
-    
   </div>
 )}
+</div>
           <div className="import-section-heading">
             <div>
               <p className="eyebrow">STEP 01</p>
