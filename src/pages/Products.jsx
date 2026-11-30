@@ -823,32 +823,7 @@ async function importProductsToShopify() {
         <p>{authTest.error}</p>
       </>
     )}
-  {importValidation?.success && (
-    <div className="import-live-action">
-      <button
-        type="button"
-        className="import-primary-button"
-        onClick={importProductsToShopify}
-        disabled={
-          isImporting ||
-          isValidating ||
-          importPreview.errorCount > 0 ||
-          importValidation.results?.some(
-            (result) =>
-              ['Blocked', 'Error'].includes(result.action) ||
-              result.variants?.some(
-                (variant) => variant.action === 'Error'
-              )
-          )
-        }
-      >
-        {isImporting ? 'Importing products...' : 'Import to Shopify'}
-      </button>
 
-      <p>
-        This will make real changes to your Shopify catalogue.
-        You will be asked to confirm before importing.
-      </p>
     </div>
   )}
 
@@ -954,100 +929,158 @@ async function importProductsToShopify() {
           )}
         </div>
 
-        {importPreview && (
-          <div className="import-preview">
-            <div className="page-heading import-preview-heading">
-              <div>
-                <p className="eyebrow">STEP 03</p>
-                <h2>Import preview</h2>
-                <p className="page-description">
-                  Review the changes detected in your spreadsheet.
-                  Nothing has been changed yet.
-                </p>
-              </div>
-              {/* =========================================
-    SHOPIFY VALIDATION
-========================================= */}
 
-<div className="content-panel">
-  <div className="import-section-heading">
-    <div>
-      <p className="eyebrow">STEP 04</p>
-      <h3>Check against Shopify</h3>
-      <p>
-        Verify product ownership, handles and variant SKUs
-        against the live Shopify catalogue.
-      </p>
+{importPreview && (
+  <div className="import-preview">
+
+    {/* =========================================
+        STEP 03 - IMPORT PREVIEW
+    ========================================= */}
+
+    <div className="page-heading import-preview-heading">
+      <div>
+        <p className="eyebrow">STEP 03</p>
+        <h2>Import preview</h2>
+        <p className="page-description">
+          Review the changes detected in your spreadsheet.
+          Nothing has been changed yet.
+        </p>
+      </div>
     </div>
 
-    <button
-      type="button"
-      className="import-primary-button"
-      onClick={validateImportWithShopify}
-      disabled={
-        isValidating ||
-        importPreview.errorCount > 0
-      }
-    >
-      {isValidating ? 'Checking Shopify...' : 'Validate with Shopify'}
-    </button>
-  </div>
+    {/* =========================================
+        STEP 04 - SHOPIFY VALIDATION
+    ========================================= */}
 
-  {importPreview.errorCount > 0 && (
-    <p className="error-message">
-      Correct the CSV errors above before validating.
-    </p>
-  )}
-
-  {validationError && (
-    <p className="error-message">
-      {validationError}
-    </p>
-  )}
-
-  {importValidation && (
-    <div className="import-help">
-      <strong>Shopify validation completed</strong>
-
-      <p>
-        Brand: {importValidation.brandName}
-      </p>
-
-      <p>
-        Products checked: {importValidation.productsChecked}
-      </p>
-
-      <p>
-        No Shopify products have been changed.
-      </p>
-
-      {importValidation.results.map((result, index) => (
-        <div key={`${result.handle}-${index}`}>
+    <div className="content-panel">
+      <div className="import-section-heading">
+        <div>
+          <p className="eyebrow">STEP 04</p>
+          <h3>Check against Shopify</h3>
           <p>
-            <strong>{result.title || result.handle || 'Unknown product'}</strong>
-            {' — '}
-            {result.action}
+            Verify product ownership, handles and variant SKUs
+            against the live Shopify catalogue.
           </p>
+        </div>
 
-          {result.error && (
-            <p className="error-message">{result.error}</p>
-          )}
+        <button
+          type="button"
+          className="import-primary-button"
+          onClick={validateImportWithShopify}
+          disabled={
+            isValidating ||
+            isImporting ||
+            importPreview.errorCount > 0
+          }
+        >
+          {isValidating ? 'Checking Shopify...' : 'Validate with Shopify'}
+        </button>
+      </div>
 
-          {result.variants?.map((variant, variantIndex) => (
-            <p key={`${variant.sku}-${variantIndex}`}>
-              SKU: {variant.sku || 'No SKU'}
-              {' — '}
-              {variant.action}
-              {variant.error ? ` — ${variant.error}` : ''}
+      {importPreview.errorCount > 0 && (
+        <p className="error-message">
+          Correct the CSV errors above before validating.
+        </p>
+      )}
+
+      {validationError && (
+        <p className="error-message">{validationError}</p>
+      )}
+
+      {importValidation && (
+        <div className="import-help">
+          <strong>Shopify validation completed</strong>
+
+          <p>Brand: {importValidation.brandName}</p>
+          <p>Products checked: {importValidation.productsChecked}</p>
+          <p>No Shopify products have been changed.</p>
+
+          {importValidation.results.map((result, index) => (
+            <div key={`${result.handle}-${index}`}>
+              <p>
+                <strong>
+                  {result.title || result.handle || 'Unknown product'}
+                </strong>
+                {' — '}
+                {result.action}
+              </p>
+
+              {result.error && (
+                <p className="error-message">{result.error}</p>
+              )}
+
+              {result.variants?.map((variant, variantIndex) => (
+                <p key={`${variant.sku}-${variantIndex}`}>
+                  SKU: {variant.sku || 'No SKU'}
+                  {' — '}
+                  {variant.action}
+                  {variant.error ? ` — ${variant.error}` : ''}
+                </p>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* LIVE IMPORT BUTTON AND RESULTS */}
+
+      {importValidation?.success && (
+        <div className="import-live-action">
+          <button
+            type="button"
+            className="import-primary-button"
+            onClick={importProductsToShopify}
+            disabled={
+              isImporting ||
+              isValidating ||
+              importPreview.errorCount > 0 ||
+              importValidation.results?.some(
+                (result) =>
+                  ['Blocked', 'Error'].includes(result.action) ||
+                  result.variants?.some(
+                    (variant) => variant.action === 'Error'
+                  )
+              )
+            }
+          >
+            {isImporting ? 'Importing products...' : 'Import to Shopify'}
+          </button>
+
+          <p>
+            This will make real changes to your Shopify catalogue.
+            You will be asked to confirm before importing.
+          </p>
+        </div>
+      )}
+
+      {liveImportError && (
+        <p className="error-message">{liveImportError}</p>
+      )}
+
+      {liveImportResult && (
+        <div className="import-help">
+          <strong>
+            {liveImportResult.success
+              ? 'Shopify import completed'
+              : 'Shopify import finished with errors'}
+          </strong>
+
+          <p>Products created: {liveImportResult.productsCreated ?? 0}</p>
+          <p>Products updated: {liveImportResult.productsUpdated ?? 0}</p>
+          <p>Variants created: {liveImportResult.variantsCreated ?? 0}</p>
+          <p>Variants updated: {liveImportResult.variantsUpdated ?? 0}</p>
+          <p>Products failed: {liveImportResult.productsFailed ?? 0}</p>
+
+          {liveImportResult.failedProducts?.map((item, index) => (
+            <p key={`${item.handle}-${index}`} className="error-message">
+              {item.handle}: {item.error}
             </p>
           ))}
         </div>
-      ))}
+      )}
     </div>
-  )}
-</div>
-            </div>
 
+      
             <div className="import-summary-grid">
               <div className="dashboard-card">
                 <span className="card-label">New products</span>
