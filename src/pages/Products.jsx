@@ -258,6 +258,7 @@ export default function Products({
   setSelectedProduct,
   productsLoading,
   productsError,
+  refreshProducts,
   searchTerm,
   setSearchTerm,
   statusFilter,
