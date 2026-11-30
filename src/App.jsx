@@ -384,6 +384,7 @@ case 'Dashboard':
             setSelectedProduct={setSelectedProduct}
             productsLoading={productsLoading}
             productsError={productsError}
+            refreshProducts={refreshProducts}
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
             statusFilter={statusFilter}
