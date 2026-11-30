@@ -1180,8 +1180,9 @@ for (const brandOrder of order.brandOrders) {
       }
     }
 
+
     // =========================================
-    // VENDOR PRODUCT IMPORT - AUTHENTICATION
+    // VENDOR PRODUCT IMPORT - AUTHENTICATION & VALIDATION
     // =========================================
 
     if (url.pathname === "/api/products-import") {
@@ -1193,9 +1194,8 @@ for (const brandOrder of order.brandOrders) {
       }
 
       try {
-        // 1. Get the Supabase session token
-        const authorization =
-          request.headers.get("Authorization");
+        // 1. Authenticate the Supabase user
+        const authorization = request.headers.get("Authorization");
 
         if (!authorization?.startsWith("Bearer ")) {
           return Response.json(
@@ -1206,7 +1206,6 @@ for (const brandOrder of order.brandOrders) {
 
         const userToken = authorization.slice(7);
 
-        // 2. Verify the token directly with Supabase Auth
         const authResponse = await fetch(
           `${env.SUPABASE_URL}/auth/v1/user`,
           {
@@ -1233,9 +1232,10 @@ for (const brandOrder of order.brandOrders) {
           );
         }
 
-        // 3. Read the requested brand
+        // 2. Read the requested brand and import mode
         const body = await request.json();
         const requestedBrandId = body.brandId;
+        const mode = body.mode || "test";
 
         if (!requestedBrandId) {
           return Response.json(
@@ -1244,33 +1244,28 @@ for (const brandOrder of order.brandOrders) {
           );
         }
 
-        // 4. Verify the user belongs to this brand
+        if (!["test", "validate"].includes(mode)) {
+          return Response.json(
+            { error: "Unsupported import mode" },
+            { status: 400 }
+          );
+        }
+
+        // 3. Verify the user's brand membership
         const membershipUrl = new URL(
           `${env.SUPABASE_URL}/rest/v1/brand_memberships`
         );
 
-        membershipUrl.searchParams.set(
-          "select",
-          "brand_id,role"
-        );
-
-        membershipUrl.searchParams.set(
-          "user_id",
-          `eq.${user.id}`
-        );
-
-        membershipUrl.searchParams.set(
-          "brand_id",
-          `eq.${requestedBrandId}`
-        );
+        membershipUrl.searchParams.set("select", "brand_id,role");
+        membershipUrl.searchParams.set("user_id", `eq.${user.id}`);
+        membershipUrl.searchParams.set("brand_id", `eq.${requestedBrandId}`);
 
         const membershipResponse = await fetch(
           membershipUrl,
           {
             headers: {
               apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-              Authorization:
-                `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
             }
           }
         );
@@ -1288,14 +1283,20 @@ for (const brandOrder of order.brandOrders) {
           );
         }
 
-        // 5. Retrieve the verified brand name
+        // 4. Retrieve the verified brand
+        const brandUrl = new URL(
+          `${env.SUPABASE_URL}/rest/v1/brands`
+        );
+
+        brandUrl.searchParams.set("id", `eq.${requestedBrandId}`);
+        brandUrl.searchParams.set("select", "id,name");
+
         const brandResponse = await fetch(
-          `${env.SUPABASE_URL}/rest/v1/brands?id=eq.${encodeURIComponent(requestedBrandId)}&select=id,name`,
+          brandUrl,
           {
             headers: {
               apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-              Authorization:
-                `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
             }
           }
         );
@@ -1314,26 +1315,254 @@ for (const brandOrder of order.brandOrders) {
           );
         }
 
-        // 6. Return verified access information
+        // 5. Preserve the existing authentication test
+        if (mode === "test") {
+          return Response.json({
+            success: true,
+            message: "Vendor authentication successful",
+            userId: user.id,
+            brandId: brand.id,
+            brandName: brand.name,
+            role: memberships[0].role
+          });
+        }
+
+        // 6. Validate the import payload
+        if (!Array.isArray(body.products) || body.products.length === 0) {
+          return Response.json(
+            { error: "No products were supplied for validation" },
+            { status: 400 }
+          );
+        }
+
+        if (body.products.length > 100) {
+          return Response.json(
+            { error: "A maximum of 100 products can be validated at once" },
+            { status: 400 }
+          );
+        }
+
+        const totalVariants = body.products.reduce(
+          (total, product) =>
+            total + (Array.isArray(product.variants) ? product.variants.length : 0),
+          0
+        );
+
+        if (totalVariants > 500) {
+          return Response.json(
+            { error: "A maximum of 500 variants can be validated at once" },
+            { status: 400 }
+          );
+        }
+
+        // 7. Connect to Shopify using private Worker credentials
+        const tokenResponse = await fetch(
+          `https://${env.SHOPIFY_STORE_DOMAIN}/admin/oauth/access_token`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              grant_type: "client_credentials",
+              client_id: env.SHOPIFY_CLIENT_ID,
+              client_secret: env.SHOPIFY_CLIENT_SECRET
+            })
+          }
+        );
+
+        if (!tokenResponse.ok) {
+          throw new Error("Could not authenticate with Shopify");
+        }
+
+        const tokenData = await tokenResponse.json();
+        const shopifyToken = tokenData.access_token;
+
+        if (!shopifyToken) {
+          throw new Error("Shopify did not return an access token");
+        }
+
+        // 8. Helper for Shopify GraphQL requests
+        const shopifyGraphQL = async (query, variables) => {
+          const response = await fetch(
+            `https://${env.SHOPIFY_STORE_DOMAIN}/admin/api/2026-10/graphql.json`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Shopify-Access-Token": shopifyToken
+              },
+              body: JSON.stringify({ query, variables })
+            }
+          );
+
+          const result = await response.json();
+
+          if (!response.ok || result.errors?.length) {
+            throw new Error(
+              result.errors?.map((item) => item.message).join("; ") ||
+              "Shopify request failed"
+            );
+          }
+
+          return result.data;
+        };
+
+        // 9. Validate products against Shopify
+        const productQuery = `
+          query FindProductByHandle($search: String!) {
+            products(first: 1, query: $search) {
+              nodes {
+                id
+                title
+                handle
+                vendor
+                status
+                variants(first: 250) {
+                  nodes {
+                    id
+                    sku
+                    price
+                    selectedOptions {
+                      name
+                      value
+                    }
+                  }
+                }
+              }
+            }
+          }
+        `;
+
+        const validationResults = [];
+        const seenHandles = new Set();
+
+        for (const product of body.products) {
+          const handle = String(product.handle || "").trim().toLowerCase();
+
+          if (!handle) {
+            validationResults.push({
+              handle: null,
+              action: "Error",
+              error: "Product handle is required"
+            });
+            continue;
+          }
+
+          if (seenHandles.has(handle)) {
+            validationResults.push({
+              handle,
+              action: "Error",
+              error: "Duplicate product handle in this import"
+            });
+            continue;
+          }
+
+          seenHandles.add(handle);
+
+          const variants = Array.isArray(product.variants)
+            ? product.variants
+            : [];
+
+          const search = `handle:${handle}`;
+
+          const shopifyData = await shopifyGraphQL(
+            productQuery,
+            { search }
+          );
+
+          const matches = shopifyData.products.nodes.filter(
+            (item) => item.handle.toLowerCase() === handle
+          );
+
+          if (matches.length > 1) {
+            validationResults.push({
+              handle,
+              action: "Error",
+              error: "Multiple Shopify products matched this handle"
+            });
+            continue;
+          }
+
+          const existingProduct = matches[0] || null;
+
+          // 10. Never allow one vendor to modify another vendor's product
+          if (
+            existingProduct &&
+            existingProduct.vendor !== brand.name
+          ) {
+            validationResults.push({
+              handle,
+              action: "Blocked",
+              error: "This handle belongs to a different vendor"
+            });
+            continue;
+          }
+
+          const existingVariants = existingProduct?.variants.nodes || [];
+          const seenSkus = new Set();
+          const variantResults = [];
+
+          for (const variant of variants) {
+            const sku = String(variant.sku || "").trim();
+
+            if (sku && seenSkus.has(sku)) {
+              variantResults.push({
+                sku,
+                action: "Error",
+                error: "Duplicate SKU in this product"
+              });
+              continue;
+            }
+
+            if (sku) {
+              seenSkus.add(sku);
+            }
+
+            const existingVariant = sku
+              ? existingVariants.find(
+                  (item) => String(item.sku || "").trim() === sku
+                )
+              : null;
+
+            variantResults.push({
+              sku: sku || null,
+              action: existingVariant ? "Update variant" : "New variant",
+              existingVariantId: existingVariant?.id || null
+            });
+          }
+
+          validationResults.push({
+            handle,
+            title: product.title || existingProduct?.title || "",
+            action: existingProduct ? "Update product" : "New product",
+            shopifyProductId: existingProduct?.id || null,
+            variants: variantResults
+          });
+        }
+
+        // 11. Return validation results without changing Shopify
         return Response.json({
           success: true,
-          message: "Vendor authentication successful",
-          userId: user.id,
+          mode: "validate",
+          message: "Shopify validation completed. No products were changed.",
           brandId: brand.id,
           brandName: brand.name,
-          role: memberships[0].role
+          productsChecked: validationResults.length,
+          results: validationResults
         });
 
       } catch (error) {
         return Response.json(
           {
-            error: "Product import authentication failed",
+            error: "Product import validation failed",
             details: error.message
           },
           { status: 500 }
         );
       }
     }
+
 
     // =========================================
     // UNKNOWN API ROUTES
