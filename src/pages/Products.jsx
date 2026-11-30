@@ -371,13 +371,29 @@ async function validateImportWithShopify() {
       );
     }
 
-    const payloadProducts = importPreview.groups.map((group) => ({
-      handle: group.handle,
-      title: group.title,
-      variants: group.rows.map((row) => ({
-        sku: row.sku,
-      })),
-    }));
+
+const payloadProducts = importPreview.groups.map((group) => ({
+  handle: group.handle,
+  title: group.title,
+  description: group.rows.find((row) => row.description)?.description || '',
+  productType: group.rows.find((row) => row.productType)?.productType || '',
+  tags: group.rows.find((row) => row.tags)?.tags || '',
+  status: group.rows.find((row) => row.status)?.status || 'DRAFT',
+
+  variants: group.rows.map((row) => ({
+    sku: row.sku,
+    barcode: row.barcode,
+    price: row.price,
+    compareAtPrice: row.compareAtPrice,
+
+    optionValues: [
+      { name: row.option1Name, value: row.option1Value },
+      { name: row.option2Name, value: row.option2Value },
+      { name: row.option3Name, value: row.option3Value },
+    ].filter((option) => option.name && option.value),
+  })),
+}));
+
 
     const response = await fetch(
       'https://multi-brand-platform.rei-12e.workers.dev/api/products-import',
