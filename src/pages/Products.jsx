@@ -378,7 +378,7 @@ const payloadProducts = importPreview.groups.map((group) => ({
   description: group.rows.find((row) => row.description)?.description || '',
   productType: group.rows.find((row) => row.productType)?.productType || '',
   tags: group.rows.find((row) => row.tags)?.tags || '',
-  status: group.rows.find((row) => row.status)?.status || 'DRAFT',
+  status: group.rows.find((row) => row.status)?.status || '',
 
   variants: group.rows.map((row) => ({
     sku: row.sku,
