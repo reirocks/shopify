@@ -285,6 +285,10 @@ const [isTestingAuth, setIsTestingAuth] = useState(false);
 const [importValidation, setImportValidation] = useState(null);
 const [isValidating, setIsValidating] = useState(false);
 const [validationError, setValidationError] = useState('');
+
+const [isImporting, setIsImporting] = useState(false);
+const [liveImportResult, setLiveImportResult] = useState(null);
+const [liveImportError, setLiveImportError] = useState('');
  
 // =========================================
 // IMPORTER - RESET
@@ -295,9 +299,14 @@ function resetImporter() {
   setImportFileName('');
   setImportError('');
   setIsParsing(false);
+
   setImportValidation(null);
   setIsValidating(false);
   setValidationError('');
+
+  setIsImporting(false);
+  setLiveImportResult(null);
+  setLiveImportError('');
 }
 
 async function testImportAuthentication() {
@@ -347,7 +356,35 @@ async function testImportAuthentication() {
   }
 }
 
-  // =========================================
+// =========================================
+// IMPORTER - BUILD SHOPIFY PAYLOAD
+// =========================================
+
+function buildShopifyImportPayload() {
+  return importPreview.groups.map((group) => ({
+    handle: group.handle,
+    title: group.title,
+    description: group.rows.find((row) => row.description)?.description || '',
+    productType: group.rows.find((row) => row.productType)?.productType || '',
+    tags: group.rows.find((row) => row.tags)?.tags || '',
+    status: group.rows.find((row) => row.status)?.status || '',
+
+    variants: group.rows.map((row) => ({
+      sku: row.sku,
+      barcode: row.barcode,
+      price: row.price,
+      compareAtPrice: row.compareAtPrice,
+
+      optionValues: [
+        { name: row.option1Name, value: row.option1Value },
+        { name: row.option2Name, value: row.option2Value },
+        { name: row.option3Name, value: row.option3Value },
+      ].filter((option) => option.name && option.value),
+    })),
+  }));
+}
+  
+// =========================================
 // IMPORTER - VALIDATE WITH SHOPIFY
 // =========================================
 
@@ -355,6 +392,8 @@ async function validateImportWithShopify() {
   setIsValidating(true);
   setImportValidation(null);
   setValidationError('');
+  setLiveImportResult(null);
+  setLiveImportError('');
 
   try {
     if (!session?.access_token || !currentBrandId) {
@@ -372,28 +411,7 @@ async function validateImportWithShopify() {
     }
 
 
-const payloadProducts = importPreview.groups.map((group) => ({
-  handle: group.handle,
-  title: group.title,
-  description: group.rows.find((row) => row.description)?.description || '',
-  productType: group.rows.find((row) => row.productType)?.productType || '',
-  tags: group.rows.find((row) => row.tags)?.tags || '',
-  status: group.rows.find((row) => row.status)?.status || '',
-
-  variants: group.rows.map((row) => ({
-    sku: row.sku,
-    barcode: row.barcode,
-    price: row.price,
-    compareAtPrice: row.compareAtPrice,
-
-    optionValues: [
-      { name: row.option1Name, value: row.option1Value },
-      { name: row.option2Name, value: row.option2Value },
-      { name: row.option3Name, value: row.option3Value },
-    ].filter((option) => option.name && option.value),
-  })),
-}));
-
+const payloadProducts = buildShopifyImportPayload();
 
     const response = await fetch(
       'https://multi-brand-platform.rei-12e.workers.dev/api/products-import',
@@ -431,7 +449,97 @@ const payloadProducts = importPreview.groups.map((group) => ({
     setIsValidating(false);
   }
 }
+// =========================================
+// IMPORTER - LIVE SHOPIFY IMPORT
+// =========================================
 
+async function importProductsToShopify() {
+  setIsImporting(true);
+  setLiveImportResult(null);
+  setLiveImportError('');
+
+  try {
+    if (!session?.access_token || !currentBrandId) {
+      throw new Error('Missing login session or brand information.');
+    }
+
+    if (!importPreview?.groups?.length) {
+      throw new Error('Please upload a CSV file first.');
+    }
+
+    if (importPreview.errorCount > 0) {
+      throw new Error('Please correct all CSV errors before importing.');
+    }
+
+    if (!importValidation?.success || !importValidation.results?.length) {
+      throw new Error('Please successfully validate this CSV with Shopify first.');
+    }
+
+    if (importValidation.results.length !== importPreview.groups.length) {
+      throw new Error('The Shopify validation results do not match this CSV.');
+    }
+
+    const hasValidationProblems = importValidation.results.some(
+      (result) =>
+        ['Blocked', 'Error'].includes(result.action) ||
+        result.variants?.some((variant) => variant.action === 'Error')
+    );
+
+    if (hasValidationProblems) {
+      throw new Error(
+        'Shopify validation found problems. Correct them before importing.'
+      );
+    }
+
+    const confirmed = window.confirm(
+      `You are about to import ${importPreview.groups.length} product(s) and ${importPreview.rowCount} variant row(s) into Shopify for ${currentBrand}.\n\nThis will create or update real Shopify products and variants.\n\nDo you want to continue?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    const payloadProducts = buildShopifyImportPayload();
+
+    const response = await fetch(
+      'https://multi-brand-platform.rei-12e.workers.dev/api/products-import',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          brandId: currentBrandId,
+          mode: 'import',
+          confirm: true,
+          products: payloadProducts,
+        }),
+      }
+    );
+
+    const result = await response.json();
+
+    setLiveImportResult(result);
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        result.error ||
+        result.message ||
+        `Shopify import failed (${response.status}).`
+      );
+    }
+
+  } catch (error) {
+    setLiveImportError(
+      error.message || 'Unable to import products into Shopify.'
+    );
+  } finally {
+    setIsImporting(false);
+  }
+}
+
+  
   function handleCsvFile(event) {
     const file = event.target.files?.[0];
 
@@ -715,6 +823,63 @@ const payloadProducts = importPreview.groups.map((group) => ({
         <p>{authTest.error}</p>
       </>
     )}
+  {importValidation?.success && (
+    <div className="import-live-action">
+      <button
+        type="button"
+        className="import-primary-button"
+        onClick={importProductsToShopify}
+        disabled={
+          isImporting ||
+          isValidating ||
+          importPreview.errorCount > 0 ||
+          importValidation.results?.some(
+            (result) =>
+              ['Blocked', 'Error'].includes(result.action) ||
+              result.variants?.some(
+                (variant) => variant.action === 'Error'
+              )
+          )
+        }
+      >
+        {isImporting ? 'Importing products...' : 'Import to Shopify'}
+      </button>
+
+      <p>
+        This will make real changes to your Shopify catalogue.
+        You will be asked to confirm before importing.
+      </p>
+    </div>
+  )}
+
+  {liveImportError && (
+    <p className="error-message">
+      {liveImportError}
+    </p>
+  )}
+
+  {liveImportResult && (
+    <div className="import-help">
+      <strong>
+        {liveImportResult.success
+          ? 'Shopify import completed'
+          : 'Shopify import finished with errors'}
+      </strong>
+
+      <p>Products created: {liveImportResult.productsCreated ?? 0}</p>
+      <p>Products updated: {liveImportResult.productsUpdated ?? 0}</p>
+      <p>Variants created: {liveImportResult.variantsCreated ?? 0}</p>
+      <p>Variants updated: {liveImportResult.variantsUpdated ?? 0}</p>
+      <p>Products failed: {liveImportResult.productsFailed ?? 0}</p>
+
+      {liveImportResult.failedProducts?.map((item, index) => (
+        <p key={`${item.handle}-${index}`} className="error-message">
+          {item.handle}: {item.error}
+        </p>
+      ))}
+    </div>
+  )}
+    
   </div>
 )}
           <div className="import-section-heading">
