@@ -2847,6 +2847,7 @@ if (url.pathname === "/api/products-publication") {
             failedProducts,
             syncResult
           });
+        }
 
         // 12. Return validation results without changing Shopify
         return Response.json({
