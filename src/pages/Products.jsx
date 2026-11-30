@@ -469,14 +469,15 @@ function prepareCreateProduct() {
   }));
 
   setImportPreview({
-    groups: [
-      {
-        handle,
-        title,
-        rows,
-        action: 'New product',
-      },
-    ],
+  groups: [
+    {
+      handle,
+      title,
+      rows,
+      action: 'New product',
+      errors: [],
+    },
+  ],
     rowCount: rows.length,
     errorCount: 0,
   });
@@ -1223,10 +1224,10 @@ if (showCreateForm) {
       </div>
 
       {createError && (
-        <div className="import-error">
-          {createError}
-        </div>
-      )}
+  <div className="create-product-error" role="alert">
+    {createError}
+  </div>
+)}
 
       <div className="content-panel">
         <h3>Product information</h3>
