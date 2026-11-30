@@ -3529,43 +3529,94 @@ if (url.pathname === "/api/products-publication") {
               );
             }
 
+
             // Wait for Shopify's asynchronous reorder job
             const jobId = reorderPayload.job?.id;
 
-            if (jobId) {
-              let jobDone = false;
-              let attempts = 0;
+            if (!jobId) {
+              throw new Error(
+                "Shopify did not return a reorder job ID."
+              );
+            }
 
-              while (!jobDone && attempts < 15) {
-                await new Promise(resolve => setTimeout(resolve, 1000));
+            let jobDone = false;
+            let attempts = 0;
+            const maxAttempts = 30;
 
-                const jobData = await shopifyGraphQL(
-                  `
-                    query CheckReorderJob($id: ID!) {
-                      node(id: $id) {
-                        ... on Job {
-                          done
+            while (!jobDone && attempts < maxAttempts) {
+              await new Promise(resolve =>
+                setTimeout(resolve, 1000)
+              );
+
+              const jobData = await shopifyGraphQL(
+                `
+                  query CheckReorderJob($id: ID!) {
+                    node(id: $id) {
+                      ... on Job {
+                        done
+                      }
+                    }
+                  }
+                `,
+                { id: jobId }
+              );
+
+              jobDone = jobData.node?.done === true;
+              attempts++;
+            }
+
+            if (!jobDone) {
+              throw new Error(
+                "Shopify is taking too long to reorder the images. Please wait a moment and refresh the product before trying again."
+              );
+            }
+
+            // Verify Shopify has actually applied the requested order
+            let orderVerified = false;
+
+            for (let check = 0; check < 5; check++) {
+              const verifyData = await shopifyGraphQL(
+                `
+                  query VerifyProductImageOrder($id: ID!) {
+                    product(id: $id) {
+                      media(first: 250) {
+                        nodes {
+                          id
+                          mediaContentType
                         }
                       }
                     }
-                  `,
-                  { id: jobId }
-                );
+                  }
+                `,
+                { id: shopifyProduct.id }
+              );
 
-                jobDone = jobData.node?.done === true;
-                attempts++;
+              const verifiedOrder =
+                verifyData.product?.media?.nodes
+                  ?.filter(item =>
+                    item.mediaContentType === "IMAGE"
+                  )
+                  .map(item => item.id) || [];
+
+              if (
+                JSON.stringify(verifiedOrder) ===
+                JSON.stringify(requestedOrder)
+              ) {
+                orderVerified = true;
+                break;
               }
 
-              if (!jobDone) {
-                return Response.json({
-                  success: true,
-                  message: "Shopify accepted the image reorder. It is still processing.",
-                  jobId
-                });
-              }
+              await new Promise(resolve =>
+                setTimeout(resolve, 1000)
+              );
             }
-          }
-        }
+
+            if (!orderVerified) {
+              throw new Error(
+                "Shopify finished processing, but the new image order could not be confirmed. Please refresh the product before trying again."
+              );
+            }
+
 
         // 13. Synchronize the updated Shopify gallery to Supabase
         const syncResponse = await syncShopifyProducts(true);
