@@ -1247,12 +1247,12 @@ if (url.pathname === "/api/products-publication") {
       );
     }
 
-    if (!["publish", "unpublish"].includes(action)) {
-      return Response.json(
-        { error: "Unsupported publication action" },
-        { status: 400 }
-      );
-    }
+    if (!["status", "publish", "unpublish"].includes(action)) {
+  return Response.json(
+    { error: "Unsupported publication action" },
+    { status: 400 }
+  );
+}
 
     const normalizedHandle = String(handle).trim().toLowerCase();
 
@@ -1461,6 +1461,58 @@ if (url.pathname === "/api/products-publication") {
       throw new Error("Shopify Online Store publication was not found");
     }
 
+        // 10. Read the actual Online Store publication status
+    const publicationStatusQuery = `
+      query GetProductPublicationStatus(
+        $id: ID!,
+        $publicationId: ID!
+      ) {
+        product(id: $id) {
+          publishedOnPublication(
+            publicationId: $publicationId
+          )
+        }
+      }
+    `;
+
+    if (action === "status") {
+      const statusData = await shopifyGraphQL(
+        publicationStatusQuery,
+        {
+          id: product.id,
+          publicationId: onlineStore.id
+        }
+      );
+
+      if (!statusData.product) {
+        throw new Error("Could not retrieve product publication status");
+      }
+
+      return Response.json({
+        success: true,
+        action: "status",
+        published: statusData.product.publishedOnPublication,
+        product: {
+          title: product.title,
+          handle: product.handle,
+          status: product.status
+        },
+        publication: onlineStore.name
+      });
+    }
+
+    // A product must be Active before it can be published.
+    if (action === "publish" && product.status !== "ACTIVE") {
+      return Response.json(
+        {
+          error: "Product must be Active before publishing",
+          productStatus: product.status,
+          message: "Change the product status to Active in Shopify first."
+        },
+        { status: 409 }
+      );
+    }
+    
     // 10. Publish or unpublish the product
     const publicationMutation = action === "publish"
       ? `
@@ -1514,9 +1566,36 @@ if (url.pathname === "/api/products-publication") {
       );
     }
 
+        // 11. Confirm the resulting publication status
+    const confirmedStatus = await shopifyGraphQL(
+      publicationStatusQuery,
+      {
+        id: product.id,
+        publicationId: onlineStore.id
+      }
+    );
+
+    const isPublished =
+      confirmedStatus.product?.publishedOnPublication;
+
+    if (typeof isPublished !== "boolean") {
+      throw new Error("Could not confirm the resulting publication status");
+    }
+
     return Response.json({
       success: true,
       action,
+      published: isPublished,
+      product: {
+        title: product.title,
+        handle: product.handle,
+        status: product.status
+      },
+      publication: onlineStore.name,
+      message: isPublished
+        ? "Product published to Online Store"
+        : "Product unpublished from Online Store"
+    });
       product: {
         title: product.title,
         handle: product.handle,
