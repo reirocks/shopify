@@ -1409,82 +1409,47 @@ for (const brandOrder of order.brandOrders) {
         };
 
         // 9. Validate products against Shopify
-        const productQuery = `
-          query FindProductByHandle($search: String!) {
-            products(first: 1, query: $search) {
-              nodes {
-                id
-                title
-                handle
-                vendor
-                status
-                variants(first: 250) {
-                  nodes {
-                    id
-                    sku
-                    price
-                    selectedOptions {
-                      name
-                      value
-                    }
-                  }
-                }
-              }
+
+const productQuery = `
+  query FindProductByHandle($search: String!) {
+    products(first: 10, query: $search) {
+      nodes {
+        id
+        title
+        handle
+        vendor
+        status
+        descriptionHtml
+        productType
+        tags
+        options {
+          id
+          name
+          position
+          values
+        }
+        variants(first: 250) {
+          nodes {
+            id
+            title
+            sku
+            barcode
+            price
+            compareAtPrice
+            selectedOptions {
+              name
+              value
+            }
+            inventoryItem {
+              tracked
             }
           }
-        `;
+        }
+      }
+    }
+  }
+`;
 
-        const validationResults = [];
-        const seenHandles = new Set();
-
-        for (const product of body.products) {
-          const handle = String(product.handle || "").trim().toLowerCase();
-
-          if (!handle) {
-            validationResults.push({
-              handle: null,
-              action: "Error",
-              error: "Product handle is required"
-            });
-            continue;
-          }
-
-          if (seenHandles.has(handle)) {
-            validationResults.push({
-              handle,
-              action: "Error",
-              error: "Duplicate product handle in this import"
-            });
-            continue;
-          }
-
-          seenHandles.add(handle);
-
-          const variants = Array.isArray(product.variants)
-            ? product.variants
-            : [];
-
-          const search = `handle:${handle}`;
-
-          const shopifyData = await shopifyGraphQL(
-            productQuery,
-            { search }
-          );
-
-          const matches = shopifyData.products.nodes.filter(
-            (item) => item.handle.toLowerCase() === handle
-          );
-
-          if (matches.length > 1) {
-            validationResults.push({
-              handle,
-              action: "Error",
-              error: "Multiple Shopify products matched this handle"
-            });
-            continue;
-          }
-
-          const existingProduct = matches[0] || null;
 
           // 10. Never allow one vendor to modify another vendor's product
           if (
