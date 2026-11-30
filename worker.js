@@ -1484,10 +1484,12 @@ for (const brandOrder of order.brandOrders) {
         const seenHandles = new Set();
 
         for (const product of body.products) {
-          const handle = String(product.handle || "").trim();
-          const variants = Array.isArray(product.variants)
-            ? product.variants
-            : [];
+        const handle = String(product.handle || "").trim();
+        const normalizedHandle = handle.toLowerCase();
+
+        const variants = Array.isArray(product.variants)
+          ? product.variants
+          : [];
 
           // Check required handle
           if (!handle) {
@@ -1785,6 +1787,7 @@ for (const brandOrder of order.brandOrders) {
                   barcode
                   price
                   compareAtPrice
+                  inventoryPolicy
                 }
                 userErrors {
                   field
