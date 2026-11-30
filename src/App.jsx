@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useVendorData } from './hooks/useVendorData';
 import './style.css';
@@ -12,6 +12,25 @@ import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 
 function App() {
+  const NAVIGATION_STORAGE_KEY = 'vendorPortalNavigation';
+
+const VALID_PAGES = [
+  'Dashboard',
+  'Products',
+  'Orders',
+  'Fulfillment',
+  'Account',
+];
+
+function readSavedNavigation() {
+  try {
+    return JSON.parse(
+      localStorage.getItem(NAVIGATION_STORAGE_KEY)
+    );
+  } catch {
+    return null;
+  }
+}
   const {
     session,
     email,
@@ -26,10 +45,20 @@ function App() {
   } = useAuth();
   
   // Page-specific state
+  // Page-specific state
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [activePage, setActivePage] = useState('Dashboard');
+
+  const [navigationRestored, setNavigationRestored] = useState(false);
+
+  const [activePage, setActivePage] = useState(() => {
+    const saved = readSavedNavigation();
+
+    return VALID_PAGES.includes(saved?.activePage)
+      ? saved.activePage
+      : 'Dashboard';
+  });
 
   // Vendor data
   const {
@@ -49,7 +78,78 @@ function App() {
     setError,
     setSelectedProduct,
   });
+  // =========================================
+  // RESTORE LAST VISITED PAGE
+  // =========================================
 
+  useEffect(() => {
+    if (
+      !session?.user?.id ||
+      !profile ||
+      productsLoading ||
+      navigationRestored
+    ) {
+      return;
+    }
+
+    const saved = readSavedNavigation();
+
+    if (saved?.userId === session.user.id) {
+      if (VALID_PAGES.includes(saved.activePage)) {
+        setActivePage(saved.activePage);
+      }
+
+      const savedProduct = saved.selectedProductId
+        ? products.find(
+            (product) => product.id === saved.selectedProductId
+          )
+        : null;
+
+      setSelectedProduct(savedProduct || null);
+    } else {
+      setActivePage('Dashboard');
+      setSelectedProduct(null);
+    }
+
+    setNavigationRestored(true);
+  }, [
+    session?.user?.id,
+    profile,
+    productsLoading,
+    products,
+    navigationRestored,
+  ]);
+
+  // =========================================
+  // SAVE LAST VISITED PAGE
+  // =========================================
+
+  useEffect(() => {
+    if (
+      !session?.user?.id ||
+      !profile ||
+      !navigationRestored ||
+      productsLoading
+    ) {
+      return;
+    }
+
+    localStorage.setItem(
+      NAVIGATION_STORAGE_KEY,
+      JSON.stringify({
+        userId: session.user.id,
+        activePage,
+        selectedProductId: selectedProduct?.id || null,
+      })
+    );
+  }, [
+    session?.user?.id,
+    profile,
+    navigationRestored,
+    productsLoading,
+    activePage,
+    selectedProduct?.id,
+  ]);
 
 // =========================================
 // LOGOUT
@@ -57,6 +157,11 @@ function App() {
 
 async function handleLogout() {
   await authLogout();
+
+  localStorage.removeItem(NAVIGATION_STORAGE_KEY);
+
+  setNavigationRestored(false);
+  setSelectedProduct(null);
 
   resetVendorData();
 
