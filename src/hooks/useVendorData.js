@@ -86,6 +86,7 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
         .select(`
           id,
           product_id,
+          shopify_variant_id,
           title,
           sku,
           barcode,
