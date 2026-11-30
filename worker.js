@@ -1408,63 +1408,112 @@ for (const brandOrder of order.brandOrders) {
           return result.data;
         };
 
+
         // 9. Validate products against Shopify
 
-const productQuery = `
-  query FindProductByHandle($search: String!) {
-    products(first: 10, query: $search) {
-      nodes {
-        id
-        title
-        handle
-        vendor
-        status
-        descriptionHtml
-        productType
-        tags
-        options {
-          id
-          name
-          position
-          values
-        }
-        variants(first: 250) {
-          nodes {
-            id
-            title
-            sku
-            barcode
-            price
-            compareAtPrice
-            selectedOptions {
-              name
-              value
-            }
-            inventoryItem {
-              tracked
+        const productQuery = `
+          query FindProductByHandle($search: String!) {
+            products(first: 10, query: $search) {
+              nodes {
+                id
+                title
+                handle
+                vendor
+                status
+                descriptionHtml
+                productType
+                tags
+                options {
+                  id
+                  name
+                  position
+                  values
+                }
+                variants(first: 250) {
+                  nodes {
+                    id
+                    title
+                    sku
+                    barcode
+                    price
+                    compareAtPrice
+                    selectedOptions {
+                      name
+                      value
+                    }
+                    inventoryItem {
+                      tracked
+                    }
+                  }
+                }
+              }
             }
           }
-        }
-      }
-    }
-  }
-`;
+        `;
 
+        const validationResults = [];
+        const seenHandles = new Set();
 
-          // 10. Never allow one vendor to modify another vendor's product
+        for (const product of body.products) {
+          const handle = String(product.handle || "").trim();
+          const variants = Array.isArray(product.variants)
+            ? product.variants
+            : [];
+
+          // Check required handle
+          if (!handle) {
+            validationResults.push({
+              handle: null,
+              title: product.title || "",
+              action: "Error",
+              error: "Product handle is required"
+            });
+            continue;
+          }
+
+          // Prevent duplicate handles in the same CSV
+          if (seenHandles.has(handle)) {
+            validationResults.push({
+              handle,
+              title: product.title || "",
+              action: "Error",
+              error: "Duplicate product handle in import"
+            });
+            continue;
+          }
+
+          seenHandles.add(handle);
+
+          // Find an existing Shopify product by handle
+          const searchResults = await shopifyGraphQL(
+            productQuery,
+            { search: `handle:${handle}` }
+          );
+
+          const matchingProducts =
+            searchResults.products.nodes || [];
+
+          const existingProduct = matchingProducts.find(
+            item => item.handle === handle
+          ) || null;
+
+          // Never allow one vendor to modify another vendor's product
           if (
             existingProduct &&
             existingProduct.vendor !== brand.name
           ) {
             validationResults.push({
               handle,
+              title: product.title || existingProduct.title || "",
               action: "Blocked",
               error: "This handle belongs to a different vendor"
             });
             continue;
           }
 
-          const existingVariants = existingProduct?.variants.nodes || [];
+          const existingVariants =
+            existingProduct?.variants.nodes || [];
+
           const seenSkus = new Set();
           const variantResults = [];
 
@@ -1486,13 +1535,15 @@ const productQuery = `
 
             const existingVariant = sku
               ? existingVariants.find(
-                  (item) => String(item.sku || "").trim() === sku
+                  item => String(item.sku || "").trim() === sku
                 )
               : null;
 
             variantResults.push({
               sku: sku || null,
-              action: existingVariant ? "Update variant" : "New variant",
+              action: existingVariant
+                ? "Update variant"
+                : "New variant",
               existingVariantId: existingVariant?.id || null
             });
           }
@@ -1500,11 +1551,14 @@ const productQuery = `
           validationResults.push({
             handle,
             title: product.title || existingProduct?.title || "",
-            action: existingProduct ? "Update product" : "New product",
+            action: existingProduct
+              ? "Update product"
+              : "New product",
             shopifyProductId: existingProduct?.id || null,
             variants: variantResults
           });
         }
+
 
         // 11. Return validation results without changing Shopify
         return Response.json({
