@@ -1244,9 +1244,19 @@ for (const brandOrder of order.brandOrders) {
           );
         }
 
-        if (!["test", "validate"].includes(mode)) {
+        if (!["test", "validate", "import"].includes(mode)) {
           return Response.json(
             { error: "Unsupported import mode" },
+            { status: 400 }
+          );
+        }
+
+                if (mode === "import" && body.confirm !== true) {
+          return Response.json(
+            {
+              error: "Import confirmation is required",
+              message: "Set confirm to true to create Shopify products."
+            },
             { status: 400 }
           );
         }
@@ -1578,7 +1588,262 @@ for (const brandOrder of order.brandOrders) {
         }
 
 
-        // 11. Return validation results without changing Shopify
+
+        // 11. LIVE IMPORT - STAGE 1: CREATE NEW PRODUCTS
+
+        if (mode === "import") {
+          const createdProducts = [];
+          const skippedProducts = [];
+          const failedProducts = [];
+
+          for (const product of body.products) {
+            const handle = String(product.handle || "").trim();
+
+            const validation = validationResults.find(
+              result => result.handle === handle
+            );
+
+            // Never create products that failed validation
+            if (
+              !validation ||
+              validation.action === "Blocked" ||
+              validation.action === "Error" ||
+              validation.variants?.some(
+                variant => variant.action === "Error"
+              )
+            ) {
+              skippedProducts.push({
+                handle,
+                reason: "Product did not pass validation"
+              });
+              continue;
+            }
+
+            // Stage 1 only creates new products
+            if (validation.action !== "New product") {
+              skippedProducts.push({
+                handle,
+                reason: "Existing product updates are not included in Stage 1"
+              });
+              continue;
+            }
+
+            const variants = Array.isArray(product.variants)
+              ? product.variants
+              : [];
+
+            // Stage 1 supports one variant per product
+            if (variants.length !== 1) {
+              skippedProducts.push({
+                handle,
+                reason: "Stage 1 supports exactly one variant per product"
+              });
+              continue;
+            }
+
+            const variant = variants[0];
+
+            if (
+              variant.price === "" ||
+              variant.price === null ||
+              variant.price === undefined ||
+              !Number.isFinite(Number(variant.price)) ||
+              Number(variant.price) < 0
+            ) {
+              skippedProducts.push({
+                handle,
+                reason: "A valid price is required for the new variant"
+              });
+              continue;
+            }
+
+            try {
+              const allowedStatuses = [
+                "ACTIVE",
+                "DRAFT",
+                "ARCHIVED"
+              ];
+
+              const requestedStatus = String(
+                product.status || "DRAFT"
+              ).toUpperCase();
+
+              const status = allowedStatuses.includes(requestedStatus)
+                ? requestedStatus
+                : "DRAFT";
+
+              const productOptions = (variant.optionValues || [])
+                .filter(option => option.name && option.value)
+                .map(option => ({
+                  name: option.name,
+                  values: [{ name: option.value }]
+                }));
+
+              // Create the Shopify product
+              const createProductMutation = `
+                mutation CreateImportedProduct(
+                  $product: ProductCreateInput!
+                ) {
+                  productCreate(product: $product) {
+                    product {
+                      id
+                      title
+                      handle
+                      variants(first: 1) {
+                        nodes {
+                          id
+                        }
+                      }
+                    }
+                    userErrors {
+                      field
+                      message
+                    }
+                  }
+                }
+              `;
+
+              const createResult = await shopifyGraphQL(
+                createProductMutation,
+                {
+                  product: {
+                    title: product.title,
+                    handle,
+                    descriptionHtml: product.description || "",
+                    productType: product.productType || "",
+                    vendor: brand.name,
+                    tags: Array.isArray(product.tags)
+                      ? product.tags
+                      : String(product.tags || "")
+                          .split(",")
+                          .map(tag => tag.trim())
+                          .filter(Boolean),
+                    status,
+                    ...(productOptions.length
+                      ? { productOptions }
+                      : {})
+                  }
+                }
+              );
+
+              const createPayload = createResult.productCreate;
+
+              if (createPayload.userErrors.length) {
+                throw new Error(
+                  createPayload.userErrors
+                    .map(error => error.message)
+                    .join("; ")
+                );
+              }
+
+              const createdProduct = createPayload.product;
+              const initialVariant =
+                createdProduct?.variants?.nodes?.[0];
+
+              if (!createdProduct?.id || !initialVariant?.id) {
+                throw new Error(
+                  "Shopify created no product or initial variant ID"
+                );
+              }
+
+              // Set the initial variant's details.
+              // Inventory tracking remains disabled.
+              const variantInput = {
+                id: initialVariant.id,
+                price: String(variant.price),
+                inventoryItem: {
+                  tracked: false,
+                  ...(variant.sku
+                    ? { sku: String(variant.sku).trim() }
+                    : {})
+                },
+                ...(variant.barcode
+                  ? { barcode: String(variant.barcode).trim() }
+                  : {}),
+                ...(variant.compareAtPrice
+                  ? { compareAtPrice: String(variant.compareAtPrice) }
+                  : {})
+              };
+
+              const updateVariantMutation = `
+                mutation UpdateInitialVariant(
+                  $productId: ID!,
+                  $variants: [ProductVariantsBulkInput!]!
+                ) {
+                  productVariantsBulkUpdate(
+                    productId: $productId,
+                    variants: $variants
+                  ) {
+                    productVariants {
+                      id
+                      sku
+                      barcode
+                      price
+                      compareAtPrice
+                      inventoryItem {
+                        tracked
+                        sku
+                      }
+                    }
+                    userErrors {
+                      field
+                      message
+                    }
+                  }
+                }
+              `;
+
+              const variantResult = await shopifyGraphQL(
+                updateVariantMutation,
+                {
+                  productId: createdProduct.id,
+                  variants: [variantInput]
+                }
+              );
+
+              const variantPayload =
+                variantResult.productVariantsBulkUpdate;
+
+              if (variantPayload.userErrors.length) {
+                throw new Error(
+                  "Product was created, but its initial variant could not be configured: " +
+                  variantPayload.userErrors
+                    .map(error => error.message)
+                    .join("; ")
+                );
+              }
+
+              createdProducts.push({
+                title: createdProduct.title,
+                handle: createdProduct.handle,
+                shopifyProductId: createdProduct.id,
+                shopifyVariantId:
+                  variantPayload.productVariants?.[0]?.id || null
+              });
+
+            } catch (error) {
+              failedProducts.push({
+                handle,
+                error: error.message
+              });
+            }
+          }
+
+          return Response.json({
+            success: failedProducts.length === 0,
+            mode: "import",
+            message: "Stage 1 product creation completed",
+            brandName: brand.name,
+            productsCreated: createdProducts.length,
+            productsSkipped: skippedProducts.length,
+            productsFailed: failedProducts.length,
+            createdProducts,
+            skippedProducts,
+            failedProducts
+          });
+        }
+
+        // 12. Return validation results without changing Shopify
         return Response.json({
           success: true,
           mode: "validate",
@@ -1589,16 +1854,6 @@ for (const brandOrder of order.brandOrders) {
           results: validationResults
         });
 
-      } catch (error) {
-        return Response.json(
-          {
-            error: "Product import validation failed",
-            details: error.message
-          },
-          { status: 500 }
-        );
-      }
-    }
 
 
     // =========================================
