@@ -5,6 +5,7 @@ export default function Sidebar({
   activePage,
   setActivePage,
   handleLogout,
+  isPlatformAdmin,
 }) {
   return (
     <aside className="sidebar">
@@ -30,6 +31,16 @@ export default function Sidebar({
             {item}
           </button>
         ))}
+
+                {isPlatformAdmin && (
+          <button
+            className={`nav-item ${activePage === 'Admin' ? 'active' : ''}`}
+            onClick={() => setActivePage('Admin')}
+          >
+            Platform Admin
+          </button>
+        )}
+        
       </nav>
 
       <div className="sidebar-footer">
