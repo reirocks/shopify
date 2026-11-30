@@ -275,6 +275,16 @@ export default function Products({
   const [publicationLoading, setPublicationLoading] = useState(false);
   const [publicationActionLoading, setPublicationActionLoading] = useState(false);
   const [publicationError, setPublicationError] = useState('');
+
+// =========================================
+// PRODUCT IMAGE MANAGEMENT
+// =========================================
+
+const [imageUrlInput, setImageUrlInput] = useState('');
+const [imageActionLoading, setImageActionLoading] = useState(false);
+const [imageError, setImageError] = useState('');
+const [imageSuccess, setImageSuccess] = useState('');
+const [draggedImageId, setDraggedImageId] = useState(null);
   
   const [showImporter, setShowImporter] = useState(false);
 const [importPreview, setImportPreview] = useState(null);
@@ -659,6 +669,170 @@ const [isTestingAuth, setIsTestingAuth] = useState(false);
     }
   }
 
+  // =========================================
+// PRODUCT IMAGE MANAGEMENT
+// =========================================
+
+async function sendImageAction(formData) {
+  if (!session?.access_token || !currentBrandId || !selectedProduct?.id) {
+    setImageError('Missing login session or product information.');
+    return;
+  }
+
+  setImageActionLoading(true);
+  setImageError('');
+  setImageSuccess('');
+
+  try {
+    formData.append('brandId', currentBrandId);
+    formData.append('productId', selectedProduct.id);
+
+    const response = await fetch(
+      'https://multi-brand-platform.rei-12e.workers.dev/api/products-images',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: formData,
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        result.error || result.message || 'Image update failed.'
+      );
+    }
+
+    await refreshProducts();
+
+    setImageSuccess('Product images updated successfully.');
+    return true;
+
+  } catch (error) {
+    setImageError(error.message || 'Image update failed.');
+    return false;
+
+  } finally {
+    setImageActionLoading(false);
+  }
+}
+
+async function uploadProductImage(event) {
+  const file = event.target.files?.[0];
+
+  if (!file) return;
+
+  const allowedTypes = [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+  ];
+
+  if (!allowedTypes.includes(file.type)) {
+    setImageError('Please select a JPG, PNG, WebP or GIF image.');
+    event.target.value = '';
+    return;
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    setImageError('The image must be smaller than 10 MB.');
+    event.target.value = '';
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('action', 'add');
+  formData.append('file', file);
+
+  const success = await sendImageAction(formData);
+
+  if (success) {
+    setImageSuccess('Image uploaded successfully.');
+  }
+
+  event.target.value = '';
+}
+
+async function addProductImageByUrl() {
+  const imageUrl = imageUrlInput.trim();
+
+  if (!imageUrl) {
+    setImageError('Please enter an image URL.');
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('action', 'add');
+  formData.append('imageUrl', imageUrl);
+
+  const success = await sendImageAction(formData);
+
+  if (success) {
+    setImageUrlInput('');
+    setImageSuccess('Image added successfully.');
+  }
+}
+
+async function removeProductImage(mediaId) {
+  const confirmed = window.confirm(
+    'Remove this image from the product?'
+  );
+
+  if (!confirmed) return;
+
+  const formData = new FormData();
+  formData.append('action', 'remove');
+  formData.append('mediaId', mediaId);
+
+  await sendImageAction(formData);
+}
+
+async function reorderProductImages(images) {
+  const formData = new FormData();
+  formData.append('action', 'reorder');
+  formData.append(
+    'mediaOrder',
+    JSON.stringify(images.map((image) => image.id))
+  );
+
+  await sendImageAction(formData);
+}
+
+function handleImageDrop(targetImageId) {
+  if (!draggedImageId || draggedImageId === targetImageId) {
+    setDraggedImageId(null);
+    return;
+  }
+
+  const currentImages = Array.isArray(selectedProduct?.images)
+    ? selectedProduct.images
+    : [];
+
+  const reorderedImages = [...currentImages];
+
+  const draggedIndex = reorderedImages.findIndex(
+    (image) => image.id === draggedImageId
+  );
+
+  const targetIndex = reorderedImages.findIndex(
+    (image) => image.id === targetImageId
+  );
+
+  if (draggedIndex === -1 || targetIndex === -1) {
+    setDraggedImageId(null);
+    return;
+  }
+
+  const [draggedImage] = reorderedImages.splice(draggedIndex, 1);
+  reorderedImages.splice(targetIndex, 0, draggedImage);
+
+  setDraggedImageId(null);
+  reorderProductImages(reorderedImages);
+}
   
   // =========================================
 // SHOPIFY IMPORT VALIDATION STATE
@@ -1027,6 +1201,112 @@ async function importProductsToShopify() {
           </div>
         </div>
 
+{/* =========================================
+    PRODUCT IMAGE MANAGER
+========================================= */}
+
+<div className="content-panel product-image-manager">
+  <div className="section-heading">
+    <div>
+      <p className="eyebrow">PRODUCT MEDIA</p>
+      <h3>Product images</h3>
+      <p>Upload, add, remove or drag images to change their order.</p>
+    </div>
+
+    <span>
+      {Array.isArray(product.images) ? product.images.length : 0} images
+    </span>
+  </div>
+
+  {imageError && (
+    <p className="error-message">{imageError}</p>
+  )}
+
+  {imageSuccess && (
+    <p className="image-success-message">{imageSuccess}</p>
+  )}
+
+  <div className="product-image-upload-actions">
+    <label className="import-secondary-button product-image-upload-button">
+      {imageActionLoading ? 'Please wait...' : '↑ Upload image'}
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        onChange={uploadProductImage}
+        disabled={imageActionLoading}
+        hidden
+      />
+    </label>
+
+    <div className="product-image-url-input">
+      <input
+        type="url"
+        value={imageUrlInput}
+        onChange={(event) => setImageUrlInput(event.target.value)}
+        placeholder="Paste an image URL..."
+        disabled={imageActionLoading}
+      />
+
+      <button
+        type="button"
+        className="import-primary-button"
+        onClick={addProductImageByUrl}
+        disabled={imageActionLoading || !imageUrlInput.trim()}
+      >
+        Add URL
+      </button>
+    </div>
+  </div>
+
+  {Array.isArray(product.images) && product.images.length > 0 ? (
+    <>
+      <p className="product-image-instructions">
+        Drag images to change their order. The first image is the main product image.
+      </p>
+
+      <div className="product-image-gallery">
+        {product.images.map((productImage, index) => (
+          <div
+            key={productImage.id}
+            className={`product-image-card ${
+              draggedImageId === productImage.id ? 'is-dragging' : ''
+            }`}
+            draggable={!imageActionLoading}
+            onDragStart={() => setDraggedImageId(productImage.id)}
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={() => handleImageDrop(productImage.id)}
+            onDragEnd={() => setDraggedImageId(null)}
+          >
+            <img
+              src={productImage.url}
+              alt={productImage.altText || product.title}
+            />
+
+            <div className="product-image-card-footer">
+              <span>
+                {index === 0 ? 'Main image' : `Image ${index + 1}`}
+              </span>
+
+              <button
+                type="button"
+                className="import-text-button"
+                onClick={() => removeProductImage(productImage.id)}
+                disabled={imageActionLoading}
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  ) : (
+    <div className="empty-state">
+      No product images yet. Upload an image or add one using a URL.
+    </div>
+  )}
+</div>
+        
         <div className="product-detail-grid">
           <div className="content-panel">
             <h3>Product information</h3>
