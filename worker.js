@@ -2884,6 +2884,95 @@ if (url.pathname === "/api/products-publication") {
       }
     }
 
+    
+  // =========================================
+  // PLATFORM ADMIN AUTHENTICATION
+  // =========================================
+
+  if (url.pathname === "/api/admin/me") {
+    if (request.method !== "GET") {
+      return Response.json(
+        { error: "Method not allowed" },
+        { status: 405 }
+      );
+    }
+
+    try {
+      const authHeader = request.headers.get("Authorization");
+
+      if (!authHeader?.startsWith("Bearer ")) {
+        return Response.json(
+          { error: "Authentication required" },
+          { status: 401 }
+        );
+      }
+
+      const accessToken = authHeader.slice(7);
+
+      // Verify Supabase login session.
+      const userResponse = await fetch(
+        `${env.SUPABASE_URL}/auth/v1/user`,
+        {
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${accessToken}`
+          }
+        }
+      );
+
+      if (!userResponse.ok) {
+        return Response.json(
+          { error: "Invalid session" },
+          { status: 401 }
+        );
+      }
+
+      const user = await userResponse.json();
+
+      // Check whether this user is a platform administrator.
+      const adminResponse = await fetch(
+        `${env.SUPABASE_URL}/rest/v1/platform_admins?select=user_id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+        {
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+          }
+        }
+      );
+
+      if (!adminResponse.ok) {
+        return Response.json(
+          { error: "Failed to verify administrator permissions" },
+          { status: 502 }
+        );
+      }
+
+      const adminRecords = await adminResponse.json();
+
+      if (!Array.isArray(adminRecords) || adminRecords.length === 0) {
+        return Response.json(
+          { error: "Platform administrator access required" },
+          { status: 403 }
+        );
+      }
+
+      return Response.json({
+        success: true,
+        isAdmin: true,
+        email: user.email
+      });
+
+    } catch (error) {
+      return Response.json(
+        {
+          error: "Platform administrator verification failed",
+          details: error.message
+        },
+        { status: 500 }
+      );
+    }
+  }
+
 
 // =========================================
 // VENDOR PRODUCT DETAIL UPDATE
