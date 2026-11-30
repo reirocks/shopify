@@ -1319,9 +1319,241 @@ async function importProductsToShopify() {
             <p className="page-description">
               {product.product_type || 'Product type not specified'}
             </p>
+            <div className="product-detail-actions">
+  {!isEditingProduct && (
+    <button
+      type="button"
+      className="import-primary-button"
+      onClick={startEditingProduct}
+    >
+      Edit product
+    </button>
+  )}
+</div>
           </div>
         </div>
 
+
+{isEditingProduct && productEditForm && (
+  <div className="content-panel product-editor">
+    <div className="section-heading">
+      <div>
+        <p className="eyebrow">PRODUCT MANAGEMENT</p>
+        <h3>Edit product details</h3>
+        <p>Changes will be saved directly to Shopify.</p>
+      </div>
+    </div>
+
+    {productSaveError && (
+      <p className="error-message">{productSaveError}</p>
+    )}
+
+    {productSaveSuccess && (
+      <p className="image-success-message">{productSaveSuccess}</p>
+    )}
+
+    <div className="import-form-grid">
+      <label>
+        Product title *
+        <input
+          type="text"
+          value={productEditForm.title}
+          onChange={(event) =>
+            setProductEditForm((previous) => ({
+              ...previous,
+              title: event.target.value,
+            }))
+          }
+        />
+      </label>
+
+      <label>
+        Product type
+        <input
+          type="text"
+          value={productEditForm.productType}
+          onChange={(event) =>
+            setProductEditForm((previous) => ({
+              ...previous,
+              productType: event.target.value,
+            }))
+          }
+        />
+      </label>
+
+      <label>
+        Tags
+        <input
+          type="text"
+          value={productEditForm.tags}
+          onChange={(event) =>
+            setProductEditForm((previous) => ({
+              ...previous,
+              tags: event.target.value,
+            }))
+          }
+          placeholder="training, apparel, summer"
+        />
+      </label>
+
+      <label>
+        Product status
+        <select
+          value={productEditForm.status}
+          onChange={(event) =>
+            setProductEditForm((previous) => ({
+              ...previous,
+              status: event.target.value,
+            }))
+          }
+        >
+          <option value="draft">Draft</option>
+          <option value="active">Active</option>
+          <option value="archived">Archived</option>
+        </select>
+      </label>
+    </div>
+
+    <label className="create-product-full-field">
+      Description
+      <textarea
+        rows={6}
+        value={productEditForm.description}
+        onChange={(event) =>
+          setProductEditForm((previous) => ({
+            ...previous,
+            description: event.target.value,
+          }))
+        }
+      />
+    </label>
+
+    <div className="product-editor-variants">
+      <h3>Variant details</h3>
+      <p>Option combinations are read-only. Edit SKU, barcode and prices below.</p>
+
+      {productEditForm.variants.map((variant, index) => (
+        <div className="create-variant-row" key={variant.shopify_variant_id}>
+          <div className="create-variant-heading">
+            <strong>{variant.title || `Variant ${index + 1}`}</strong>
+          </div>
+
+          {Array.isArray(variant.options) && variant.options.length > 0 && (
+            <p className="page-description">
+              {variant.options
+                .map((option) =>
+                  typeof option === 'object'
+                    ? `${option.name}: ${option.value}`
+                    : option
+                )
+                .join(' / ')}
+            </p>
+          )}
+
+          <div className="import-form-grid">
+            <label>
+              SKU
+              <input
+                type="text"
+                value={variant.sku}
+                onChange={(event) =>
+                  setProductEditForm((previous) => ({
+                    ...previous,
+                    variants: previous.variants.map((item, itemIndex) =>
+                      itemIndex === index
+                        ? { ...item, sku: event.target.value }
+                        : item
+                    ),
+                  }))
+                }
+              />
+            </label>
+
+            <label>
+              Barcode
+              <input
+                type="text"
+                value={variant.barcode}
+                onChange={(event) =>
+                  setProductEditForm((previous) => ({
+                    ...previous,
+                    variants: previous.variants.map((item, itemIndex) =>
+                      itemIndex === index
+                        ? { ...item, barcode: event.target.value }
+                        : item
+                    ),
+                  }))
+                }
+              />
+            </label>
+
+            <label>
+              Price *
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={variant.price}
+                onChange={(event) =>
+                  setProductEditForm((previous) => ({
+                    ...previous,
+                    variants: previous.variants.map((item, itemIndex) =>
+                      itemIndex === index
+                        ? { ...item, price: event.target.value }
+                        : item
+                    ),
+                  }))
+                }
+              />
+            </label>
+
+            <label>
+              Compare-at price
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={variant.compareAtPrice}
+                onChange={(event) =>
+                  setProductEditForm((previous) => ({
+                    ...previous,
+                    variants: previous.variants.map((item, itemIndex) =>
+                      itemIndex === index
+                        ? { ...item, compareAtPrice: event.target.value }
+                        : item
+                    ),
+                  }))
+                }
+              />
+            </label>
+          </div>
+        </div>
+      ))}
+    </div>
+
+    <div className="create-product-actions">
+      <button
+        type="button"
+        className="import-secondary-button"
+        onClick={cancelProductEditing}
+        disabled={productSaveLoading}
+      >
+        Cancel
+      </button>
+
+      <button
+        type="button"
+        className="import-primary-button"
+        onClick={saveProductDetails}
+        disabled={productSaveLoading || !productEditForm.title.trim()}
+      >
+        {productSaveLoading ? 'Saving...' : 'Save changes'}
+      </button>
+    </div>
+  </div>
+)}
+
+        
 {/* =========================================
     PRODUCT IMAGE MANAGER
 ========================================= */}
@@ -1514,8 +1746,9 @@ async function importProductsToShopify() {
             </div>
           </div>
 
-          <div className="content-panel">
-            <h3>Description</h3>
+{!isEditingProduct && (
+  <div className="content-panel">
+    <h3>Description</h3>
 
             <div className="product-description">
               {product.description ? (
@@ -1538,7 +1771,9 @@ async function importProductsToShopify() {
             )}
           </div>
         </div>
+        )}
 
+          {!isEditingProduct && (
         <div className="content-panel product-variants-panel">
           <div className="section-heading">
             <div>
@@ -1593,6 +1828,7 @@ async function importProductsToShopify() {
             </div>
           )}
         </div>
+        )}
       </section>
     );
   }
