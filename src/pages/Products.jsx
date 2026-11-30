@@ -278,12 +278,26 @@ const [isParsing, setIsParsing] = useState(false);
 const [authTest, setAuthTest] = useState(null);
 const [isTestingAuth, setIsTestingAuth] = useState(false);
 
+  // =========================================
+// SHOPIFY IMPORT VALIDATION STATE
+// =========================================
+
+const [importValidation, setImportValidation] = useState(null);
+const [isValidating, setIsValidating] = useState(false);
+const [validationError, setValidationError] = useState('');
  
+// =========================================
+// IMPORTER - RESET
+// =========================================
+
 function resetImporter() {
   setImportPreview(null);
   setImportFileName('');
   setImportError('');
   setIsParsing(false);
+  setImportValidation(null);
+  setIsValidating(false);
+  setValidationError('');
 }
 
 async function testImportAuthentication() {
@@ -333,6 +347,74 @@ async function testImportAuthentication() {
   }
 }
 
+  // =========================================
+// IMPORTER - VALIDATE WITH SHOPIFY
+// =========================================
+
+async function validateImportWithShopify() {
+  setIsValidating(true);
+  setImportValidation(null);
+  setValidationError('');
+
+  try {
+    if (!session?.access_token || !currentBrandId) {
+      throw new Error('Missing login session or brand information.');
+    }
+
+    if (!importPreview?.groups?.length) {
+      throw new Error('Please upload a CSV file first.');
+    }
+
+    if (importPreview.errorCount > 0) {
+      throw new Error(
+        'Please correct the CSV errors before validating with Shopify.'
+      );
+    }
+
+    const payloadProducts = importPreview.groups.map((group) => ({
+      handle: group.handle,
+      title: group.title,
+      variants: group.rows.map((row) => ({
+        sku: row.sku,
+      })),
+    }));
+
+    const response = await fetch(
+      'https://multi-brand-platform.rei-12e.workers.dev/api/products-import',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          brandId: currentBrandId,
+          mode: 'validate',
+          products: payloadProducts,
+        }),
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        result.error ||
+        result.details ||
+        `Shopify validation failed (${response.status})`
+      );
+    }
+
+    setImportValidation(result);
+
+  } catch (error) {
+    setValidationError(
+      error.message || 'Unable to validate this import with Shopify.'
+    );
+  } finally {
+    setIsValidating(false);
+  }
+}
 
   function handleCsvFile(event) {
     const file = event.target.files?.[0];
@@ -702,6 +784,87 @@ async function testImportAuthentication() {
                   Nothing has been changed yet.
                 </p>
               </div>
+              {/* =========================================
+    SHOPIFY VALIDATION
+========================================= */}
+
+<div className="content-panel">
+  <div className="import-section-heading">
+    <div>
+      <p className="eyebrow">STEP 04</p>
+      <h3>Check against Shopify</h3>
+      <p>
+        Verify product ownership, handles and variant SKUs
+        against the live Shopify catalogue.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      className="import-primary-button"
+      onClick={validateImportWithShopify}
+      disabled={
+        isValidating ||
+        importPreview.errorCount > 0
+      }
+    >
+      {isValidating ? 'Checking Shopify...' : 'Validate with Shopify'}
+    </button>
+  </div>
+
+  {importPreview.errorCount > 0 && (
+    <p className="error-message">
+      Correct the CSV errors above before validating.
+    </p>
+  )}
+
+  {validationError && (
+    <p className="error-message">
+      {validationError}
+    </p>
+  )}
+
+  {importValidation && (
+    <div className="import-help">
+      <strong>Shopify validation completed</strong>
+
+      <p>
+        Brand: {importValidation.brandName}
+      </p>
+
+      <p>
+        Products checked: {importValidation.productsChecked}
+      </p>
+
+      <p>
+        No Shopify products have been changed.
+      </p>
+
+      {importValidation.results.map((result, index) => (
+        <div key={`${result.handle}-${index}`}>
+          <p>
+            <strong>{result.title || result.handle || 'Unknown product'}</strong>
+            {' — '}
+            {result.action}
+          </p>
+
+          {result.error && (
+            <p className="error-message">{result.error}</p>
+          )}
+
+          {result.variants?.map((variant, variantIndex) => (
+            <p key={`${variant.sku}-${variantIndex}`}>
+              SKU: {variant.sku || 'No SKU'}
+              {' — '}
+              {variant.action}
+              {variant.error ? ` — ${variant.error}` : ''}
+            </p>
+          ))}
+        </div>
+      ))}
+    </div>
+  )}
+</div>
             </div>
 
             <div className="import-summary-grid">
@@ -835,9 +998,10 @@ async function testImportAuthentication() {
             <div className="import-notice">
               <strong>Preview only — no products have been changed.</strong>
               <p>
-                The next stage will connect this preview to the secure
-                Shopify import service. Rows with validation errors will
-                need to be corrected before importing.
+                You can now validate product handles and variant SKUs
+against Shopify. This is a read-only check; no products
+have been changed. Actual importing will be enabled
+in the next stage.
               </p>
             </div>
 
