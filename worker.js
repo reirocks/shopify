@@ -3616,7 +3616,7 @@ if (url.pathname === "/api/products-publication") {
                 "Shopify finished processing, but the new image order could not be confirmed. Please refresh the product before trying again."
               );
             }
-
+          }
 
         // 13. Synchronize the updated Shopify gallery to Supabase
         const syncResponse = await syncShopifyProducts(true);
