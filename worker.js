@@ -1186,6 +1186,359 @@ for (const brandOrder of order.brandOrders) {
     // VENDOR PRODUCT IMPORT - AUTHENTICATION & VALIDATION
     // =========================================
 
+// VENDOR PRODUCT PUBLICATION
+// =========================================
+
+if (url.pathname === "/api/products-publication") {
+  if (request.method !== "POST") {
+    return Response.json(
+      { error: "Method not allowed" },
+      { status: 405 }
+    );
+  }
+
+  try {
+    // 1. Authenticate the Supabase user
+    const authorization = request.headers.get("Authorization");
+
+    if (!authorization?.startsWith("Bearer ")) {
+      return Response.json(
+        { error: "Missing authentication token" },
+        { status: 401 }
+      );
+    }
+
+    const userToken = authorization.slice(7);
+
+    const authResponse = await fetch(
+      `${env.SUPABASE_URL}/auth/v1/user`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${userToken}`
+        }
+      }
+    );
+
+    if (!authResponse.ok) {
+      return Response.json(
+        { error: "Invalid or expired session" },
+        { status: 401 }
+      );
+    }
+
+    const user = await authResponse.json();
+
+    if (!user?.id) {
+      return Response.json(
+        { error: "Unable to identify user" },
+        { status: 401 }
+      );
+    }
+
+    // 2. Validate the requested action and product
+    const body = await request.json();
+    const { brandId, handle, action } = body;
+
+    if (!brandId || !handle || !action) {
+      return Response.json(
+        { error: "Brand ID, product handle and action are required" },
+        { status: 400 }
+      );
+    }
+
+    if (!["publish", "unpublish"].includes(action)) {
+      return Response.json(
+        { error: "Unsupported publication action" },
+        { status: 400 }
+      );
+    }
+
+    const normalizedHandle = String(handle).trim().toLowerCase();
+
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(normalizedHandle)) {
+      return Response.json(
+        { error: "Invalid product handle" },
+        { status: 400 }
+      );
+    }
+
+    // 3. Verify brand membership
+    const membershipUrl = new URL(
+      `${env.SUPABASE_URL}/rest/v1/brand_memberships`
+    );
+
+    membershipUrl.searchParams.set("select", "brand_id,role");
+    membershipUrl.searchParams.set("user_id", `eq.${user.id}`);
+    membershipUrl.searchParams.set("brand_id", `eq.${brandId}`);
+
+    const membershipResponse = await fetch(
+      membershipUrl,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    if (!membershipResponse.ok) {
+      throw new Error("Could not verify brand membership");
+    }
+
+    const memberships = await membershipResponse.json();
+
+    if (!memberships.length) {
+      return Response.json(
+        { error: "You do not have access to this brand" },
+        { status: 403 }
+      );
+    }
+
+    // 4. Retrieve the verified brand
+    const brandUrl = new URL(
+      `${env.SUPABASE_URL}/rest/v1/brands`
+    );
+
+    brandUrl.searchParams.set("id", `eq.${brandId}`);
+    brandUrl.searchParams.set("select", "id,name");
+
+    const brandResponse = await fetch(
+      brandUrl,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    if (!brandResponse.ok) {
+      throw new Error("Could not retrieve brand");
+    }
+
+    const brands = await brandResponse.json();
+    const brand = brands[0];
+
+    if (!brand) {
+      return Response.json(
+        { error: "Brand not found" },
+        { status: 404 }
+      );
+    }
+
+    // 5. Authenticate with Shopify
+    const tokenResponse = await fetch(
+      `https://${env.SHOPIFY_STORE_DOMAIN}/admin/oauth/access_token`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          grant_type: "client_credentials",
+          client_id: env.SHOPIFY_CLIENT_ID,
+          client_secret: env.SHOPIFY_CLIENT_SECRET
+        })
+      }
+    );
+
+    if (!tokenResponse.ok) {
+      throw new Error("Could not authenticate with Shopify");
+    }
+
+    const tokenData = await tokenResponse.json();
+    const shopifyToken = tokenData.access_token;
+
+    if (!shopifyToken) {
+      throw new Error("Shopify did not return an access token");
+    }
+
+    // 6. Verify publication permission
+    const grantedScopes = String(tokenData.scope || "")
+      .split(",")
+      .map(scope => scope.trim())
+      .filter(Boolean);
+
+    if (!grantedScopes.includes("write_publications")) {
+      return Response.json(
+        {
+          error: "Shopify write_publications permission is missing",
+          grantedScopes,
+          message: "Update the app permissions and approve them in Shopify Admin."
+        },
+        { status: 403 }
+      );
+    }
+
+    // 7. Shopify GraphQL helper
+    const shopifyGraphQL = async (query, variables) => {
+      const response = await fetch(
+        `https://${env.SHOPIFY_STORE_DOMAIN}/admin/api/2026-10/graphql.json`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Shopify-Access-Token": shopifyToken
+          },
+          body: JSON.stringify({ query, variables })
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || result.errors?.length) {
+        throw new Error(
+          result.errors?.map(item => item.message).join("; ") ||
+          "Shopify request failed"
+        );
+      }
+
+      return result.data;
+    };
+
+    // 8. Find the product and verify brand ownership
+    const productQuery = `
+      query FindProductForPublication($search: String!) {
+        products(first: 10, query: $search) {
+          nodes {
+            id
+            title
+            handle
+            vendor
+            status
+          }
+        }
+      }
+    `;
+
+    const productData = await shopifyGraphQL(
+      productQuery,
+      { search: `handle:${normalizedHandle}` }
+    );
+
+    const product = productData.products.nodes.find(
+      item => item.handle.toLowerCase() === normalizedHandle
+    );
+
+    if (!product) {
+      return Response.json(
+        { error: "Shopify product not found" },
+        { status: 404 }
+      );
+    }
+
+    if (product.vendor !== brand.name) {
+      return Response.json(
+        { error: "This product does not belong to your brand" },
+        { status: 403 }
+      );
+    }
+
+    // 9. Find the Online Store publication
+    const publicationQuery = `
+      query GetOnlineStorePublication {
+        publications(first: 50) {
+          nodes {
+            id
+            name
+          }
+        }
+      }
+    `;
+
+    const publicationData = await shopifyGraphQL(
+      publicationQuery,
+      {}
+    );
+
+    const onlineStore = publicationData.publications.nodes.find(
+      publication =>
+        publication.name.trim().toLowerCase() === "online store"
+    );
+
+    if (!onlineStore) {
+      throw new Error("Shopify Online Store publication was not found");
+    }
+
+    // 10. Publish or unpublish the product
+    const publicationMutation = action === "publish"
+      ? `
+        mutation PublishProduct(
+          $id: ID!,
+          $input: [PublicationInput!]!
+        ) {
+          publishablePublish(id: $id, input: $input) {
+            userErrors {
+              field
+              message
+            }
+          }
+        }
+      `
+      : `
+        mutation UnpublishProduct(
+          $id: ID!,
+          $input: [PublicationInput!]!
+        ) {
+          publishableUnpublish(id: $id, input: $input) {
+            userErrors {
+              field
+              message
+            }
+          }
+        }
+      `;
+
+    const mutationData = await shopifyGraphQL(
+      publicationMutation,
+      {
+        id: product.id,
+        input: [{ publicationId: onlineStore.id }]
+      }
+    );
+
+    const mutationPayload = action === "publish"
+      ? mutationData.publishablePublish
+      : mutationData.publishableUnpublish;
+
+    if (!mutationPayload) {
+      throw new Error("Shopify returned no publication result");
+    }
+
+    if (mutationPayload.userErrors?.length) {
+      throw new Error(
+        mutationPayload.userErrors
+          .map(error => error.message)
+          .join("; ")
+      );
+    }
+
+    return Response.json({
+      success: true,
+      action,
+      product: {
+        title: product.title,
+        handle: product.handle,
+        status: product.status
+      },
+      publication: onlineStore.name,
+      message: action === "publish"
+        ? "Product published to Online Store"
+        : "Product unpublished from Online Store"
+    });
+
+  } catch (error) {
+    return Response.json(
+      {
+        error: "Product publication failed",
+        details: error.message
+      },
+      { status: 500 }
+    );
+  }
+}
+    
     if (url.pathname === "/api/products-import") {
       if (request.method !== "POST") {
         return Response.json(
