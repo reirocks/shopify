@@ -1533,13 +1533,26 @@ in the next stage.
           </p>
         </div>
 
-        <button
-          type="button"
-          className="import-primary-button"
-          onClick={() => setShowImporter(true)}
-        >
-          ↑ Import products
-        </button>
+<div className="product-header-actions">
+  <button
+    type="button"
+    className="import-secondary-button"
+    onClick={() => {
+      setShowCreateForm(true);
+      setCreateError('');
+    }}
+  >
+    + Create product
+  </button>
+
+  <button
+    type="button"
+    className="import-primary-button"
+    onClick={() => setShowImporter(true)}
+  >
+    ↑ Import Products
+  </button>
+</div>
       </div>
 
       <div className="product-summary-grid">
