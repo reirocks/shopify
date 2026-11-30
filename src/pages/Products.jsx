@@ -315,6 +315,101 @@ const [createForm, setCreateForm] = useState({
 const [createError, setCreateError] = useState('');
 const [createLoading, setCreateLoading] = useState(false);
 
+// =========================================
+// CREATE PRODUCT - FORM HANDLERS
+// =========================================
+
+function makeProductHandle(value) {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function updateCreateField(field, value) {
+  setCreateForm((previous) => {
+    const updated = {
+      ...previous,
+      [field]: value,
+    };
+
+    // Automatically suggest a handle while creating the title.
+    // Once the user edits the handle, it will no longer be overwritten.
+    if (field === 'title' && !previous.handle) {
+      updated.handle = makeProductHandle(value);
+    }
+
+    return updated;
+  });
+}
+
+function updateCreateVariant(index, field, value) {
+  setCreateForm((previous) => ({
+    ...previous,
+    variants: previous.variants.map((variant, variantIndex) =>
+      variantIndex === index
+        ? { ...variant, [field]: value }
+        : variant
+    ),
+  }));
+}
+
+function addCreateVariant() {
+  setCreateForm((previous) => ({
+    ...previous,
+    variants: [
+      ...previous.variants,
+      {
+        option1Value: '',
+        option2Value: '',
+        option3Value: '',
+        sku: '',
+        barcode: '',
+        price: '',
+        compareAtPrice: '',
+      },
+    ],
+  }));
+}
+
+function removeCreateVariant(index) {
+  setCreateForm((previous) => ({
+    ...previous,
+    variants: previous.variants.filter(
+      (_, variantIndex) => variantIndex !== index
+    ),
+  }));
+}
+
+function resetCreateForm() {
+  setCreateForm({
+    title: '',
+    handle: '',
+    description: '',
+    productType: '',
+    tags: '',
+    status: 'draft',
+    option1Name: 'Size',
+    option2Name: '',
+    option3Name: '',
+    variants: [
+      {
+        option1Value: '',
+        option2Value: '',
+        option3Value: '',
+        sku: '',
+        barcode: '',
+        price: '',
+        compareAtPrice: '',
+      },
+    ],
+  });
+
+  setCreateError('');
+  setCreateLoading(false);
+}
+  
 const [authTest, setAuthTest] = useState(null);
 const [isTestingAuth, setIsTestingAuth] = useState(false);
 
