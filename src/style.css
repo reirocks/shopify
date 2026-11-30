@@ -1135,3 +1135,128 @@ button {
     padding: 20px;
   }
 }
+
+
+/* =========================================
+   CREATE PRODUCT FORM
+========================================= */
+
+.product-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.create-product-full-field {
+  display: block;
+  margin-top: 24px;
+}
+
+.create-product-full-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid #dedede;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  font: inherit;
+  resize: vertical;
+}
+
+.create-product-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 320px;
+  margin-top: 22px;
+}
+
+.create-product-status select,
+.import-form-grid input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid #dedede;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  font: inherit;
+}
+
+.import-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 20px;
+}
+
+.import-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.create-variant-row {
+  padding: 20px 0;
+  border-top: 1px solid #e8e8e8;
+}
+
+.create-variant-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.create-product-note {
+  margin-top: 20px;
+  padding: 12px 14px;
+  background: #f7f7f7;
+  color: #666;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.create-product-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.import-text-button {
+  border: 0;
+  background: transparent;
+  color: #777;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.create-product-status small {
+  color: #777;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .import-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .product-header-actions {
+    width: 100%;
+  }
+
+  .create-product-actions {
+    flex-direction: column-reverse;
+  }
+
+  .create-product-actions button {
+    width: 100%;
+  }
+}
