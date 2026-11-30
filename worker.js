@@ -1596,16 +1596,7 @@ if (url.pathname === "/api/products-publication") {
         ? "Product published to Online Store"
         : "Product unpublished from Online Store"
     });
-      product: {
-        title: product.title,
-        handle: product.handle,
-        status: product.status
-      },
-      publication: onlineStore.name,
-      message: action === "publish"
-        ? "Product published to Online Store"
-        : "Product unpublished from Online Store"
-    });
+  
 
   } catch (error) {
     return Response.json(
