@@ -1543,11 +1543,28 @@ for (const brandOrder of order.brandOrders) {
           const existingVariants =
             existingProduct?.variants.nodes || [];
 
+          
           const seenSkus = new Set();
+          const seenOptionCombinations = new Set();
           const variantResults = [];
+
+          const getOptionKey = (options) => {
+            const normalized = (options || [])
+              .filter(option => option.name && option.value)
+              .map(option => ({
+                name: String(option.name).trim().toLowerCase(),
+                value: String(option.value).trim().toLowerCase()
+              }))
+              .sort((a, b) => a.name.localeCompare(b.name));
+
+            return normalized.length
+              ? JSON.stringify(normalized)
+              : null;
+          };
 
           for (const variant of variants) {
             const sku = String(variant.sku || "").trim();
+            const optionKey = getOptionKey(variant.optionValues);
 
             if (sku && seenSkus.has(sku)) {
               variantResults.push({
@@ -1562,11 +1579,28 @@ for (const brandOrder of order.brandOrders) {
               seenSkus.add(sku);
             }
 
+            if (optionKey && seenOptionCombinations.has(optionKey)) {
+              variantResults.push({
+                sku: sku || null,
+                action: "Error",
+                error: "Duplicate option combination in this product"
+              });
+              continue;
+            }
+
+            if (optionKey) {
+              seenOptionCombinations.add(optionKey);
+            }
+
             const existingVariant = sku
               ? existingVariants.find(
                   item => String(item.sku || "").trim() === sku
                 )
-              : null;
+              : existingVariants.find(
+                  item => getOptionKey(
+                    item.selectedOptions
+                  ) === optionKey
+                );
 
             variantResults.push({
               sku: sku || null,
@@ -1576,6 +1610,7 @@ for (const brandOrder of order.brandOrders) {
               existingVariantId: existingVariant?.id || null
             });
           }
+
 
           validationResults.push({
             handle,
