@@ -32,6 +32,97 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
     setOrdersLoading(false);
   }
 
+  // =========================================
+  // LOAD / REFRESH BRAND PRODUCTS
+  // =========================================
+
+  async function loadProducts(brandIds) {
+    setProductsLoading(true);
+    setProductsError('');
+
+    if (!brandIds || brandIds.length === 0) {
+      setProducts([]);
+      setVariants([]);
+      setProductsLoading(false);
+      return;
+    }
+
+    const { data: productData, error: productError } = await supabase
+      .from('products')
+      .select(`
+        id,
+        title,
+        handle,
+        sales_channel,
+        status,
+        created_at,
+        description,
+        vendor,
+        product_type,
+        tags,
+        featured_image_url,
+        images,
+        shopify_updated_at
+      `)
+      .in('brand_id', brandIds)
+      .order('created_at', { ascending: false });
+
+    if (productError) {
+      setProductsError(productError.message);
+      setProducts([]);
+      setVariants([]);
+      setProductsLoading(false);
+      return;
+    }
+
+    const loadedProducts = productData ?? [];
+    setProducts(loadedProducts);
+
+    const productIds = loadedProducts.map((product) => product.id);
+
+    if (productIds.length > 0) {
+      const { data: variantData, error: variantError } = await supabase
+        .from('product_variants')
+        .select(`
+          id,
+          product_id,
+          title,
+          sku,
+          barcode,
+          price,
+          compare_at_price,
+          currency_code,
+          options,
+          inventory_quantity,
+          inventory_tracked,
+          inventory_policy
+        `)
+        .in('product_id', productIds);
+
+      if (variantError) {
+        setProductsError(
+          `Products loaded, but variant information could not be loaded: ${variantError.message}`
+        );
+        setVariants([]);
+      } else {
+        setVariants(variantData ?? []);
+      }
+    } else {
+      setVariants([]);
+    }
+
+    setProductsLoading(false);
+  }
+
+  // Refresh products using the currently loaded vendor memberships
+  async function refreshProducts() {
+    const brandIds = memberships.map(
+      (membership) => membership.brand_id
+    );
+
+    await loadProducts(brandIds);
+  }
+  
   useEffect(() => {
     async function loadAccount() {
       if (!session?.user) {
@@ -88,80 +179,7 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
       // LOAD BRAND PRODUCTS
       // =========================================
 
-      if (brandIds.length > 0) {
-        setProductsLoading(true);
-        setProductsError('');
-
-        const { data: productData, error: productError } = await supabase
-          .from('products')
-          .select(`
-            id,
-            title,
-            handle,
-            sales_channel,
-            status,
-            created_at,
-            description,
-            vendor,
-            product_type,
-            tags,
-            featured_image_url,
-            images,
-            shopify_updated_at
-          `)
-          .in('brand_id', brandIds)
-          .order('created_at', { ascending: false });
-
-        if (productError) {
-          setProductsError(productError.message);
-          setProducts([]);
-          setVariants([]);
-        } else {
-          const loadedProducts = productData ?? [];
-          setProducts(loadedProducts);
-
-          const productIds = loadedProducts.map(
-            (product) => product.id
-          );
-
-          if (productIds.length > 0) {
-            const { data: variantData, error: variantError } =
-              await supabase
-                .from('product_variants')
-                .select(`
-                  id,
-                  product_id,
-                  title,
-                  sku,
-                  barcode,
-                  price,
-                  compare_at_price,
-                  currency_code,
-                  options,
-                  inventory_quantity,
-                  inventory_tracked,
-                  inventory_policy
-                `)
-                .in('product_id', productIds);
-
-            if (variantError) {
-              setProductsError(
-                `Products loaded, but variant information could not be loaded: ${variantError.message}`
-              );
-              setVariants([]);
-            } else {
-              setVariants(variantData ?? []);
-            }
-          } else {
-            setVariants([]);
-          }
-        }
-      } else {
-        setProducts([]);
-        setVariants([]);
-      }
-
-      setProductsLoading(false);
+      await loadProducts(brandIds);
 
       // =========================================
       // LOAD BRAND ORDERS
@@ -265,5 +283,6 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
     ordersLoading,
     ordersError,
     resetVendorData,
+    refreshProducts,
   };
 }
