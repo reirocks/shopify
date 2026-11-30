@@ -122,6 +122,22 @@ function readSavedNavigation() {
   ]);
 
   // =========================================
+  // KEEP OPEN PRODUCT DETAIL SYNCED WITH REFRESHED DATA
+  // =========================================
+
+  useEffect(() => {
+    if (!selectedProduct?.id) return;
+
+    const updatedProduct = products.find(
+      (product) => product.id === selectedProduct.id
+    );
+
+    if (updatedProduct) {
+      setSelectedProduct(updatedProduct);
+    }
+  }, [products, selectedProduct?.id]);
+
+  // =========================================
   // SAVE LAST VISITED PAGE
   // =========================================
 
