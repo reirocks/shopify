@@ -1811,6 +1811,7 @@ for (const brandOrder of order.brandOrders) {
                   barcode
                   price
                   compareAtPrice
+                  inventoryPolicy
                 }
                 userErrors {
                   field
@@ -2082,6 +2083,7 @@ for (const brandOrder of order.brandOrders) {
                 const initialVariantInput = {
                   id: initialVariantId,
                   price: String(firstRow.price),
+                  inventoryPolicy: "CONTINUE",
                   inventoryItem: {
                     tracked: false,
                     ...(hasValue(firstRow.sku)
@@ -2123,6 +2125,7 @@ for (const brandOrder of order.brandOrders) {
                 if (remainingRows.length) {
                   const variantInputs = remainingRows.map(row => ({
                     price: String(row.price),
+                    inventoryPolicy: "CONTINUE",
                     optionValues: normalizeOptions(
                       row.optionValues
                     ).map(option => ({
@@ -2254,7 +2257,10 @@ for (const brandOrder of order.brandOrders) {
                 );
 
                 if (existingVariant) {
-                  const input = { id: existingVariant.id };
+                  const input = {
+                    id: existingVariant.id,
+                    inventoryPolicy: "CONTINUE"
+                  };
 
                   if (validatePrice(row.price)) {
                     input.price = String(row.price);
@@ -2288,6 +2294,7 @@ for (const brandOrder of order.brandOrders) {
 
                   variantsToCreate.push({
                     price: String(row.price),
+                    inventoryPolicy: "CONTINUE",
                     optionValues: normalizeOptions(
                       row.optionValues
                     ).map(option => ({
