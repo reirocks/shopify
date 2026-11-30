@@ -42,7 +42,6 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
       const userId = session.user.id;
 
       setError('');
-      setSelectedProduct(null);
 
       setProducts([]);
       setVariants([]);
