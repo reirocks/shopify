@@ -316,6 +316,70 @@ const [createError, setCreateError] = useState('');
 const [createLoading, setCreateLoading] = useState(false);
 
 // =========================================
+// CREATE PRODUCT - FORM HELPERS
+// =========================================
+
+const handleCreateTitleChange = (value) => {
+  const generatedHandle = value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  setCreateForm((current) => ({
+    ...current,
+    title: value,
+    handle:
+      !current.handle || current.handle === current.title
+        ? generatedHandle
+        : current.handle,
+  }));
+};
+
+const updateCreateField = (field, value) => {
+  setCreateForm((current) => ({
+    ...current,
+    [field]: value,
+  }));
+};
+
+const updateCreateVariant = (index, field, value) => {
+  setCreateForm((current) => ({
+    ...current,
+    variants: current.variants.map((variant, i) =>
+      i === index
+        ? { ...variant, [field]: value }
+        : variant
+    ),
+  }));
+};
+
+const addCreateVariant = () => {
+  setCreateForm((current) => ({
+    ...current,
+    variants: [
+      ...current.variants,
+      {
+        option1Value: '',
+        option2Value: '',
+        option3Value: '',
+        sku: '',
+        barcode: '',
+        price: '',
+        compareAtPrice: '',
+      },
+    ],
+  }));
+};
+
+const removeCreateVariant = (index) => {
+  setCreateForm((current) => ({
+    ...current,
+    variants: current.variants.filter((_, i) => i !== index),
+  }));
+};
+  
+// =========================================
 // CREATE PRODUCT - FORM HANDLERS
 // =========================================
 
