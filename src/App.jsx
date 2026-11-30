@@ -45,12 +45,14 @@ function readSavedNavigation() {
   } = useAuth();
   
   // Page-specific state
-  // Page-specific state
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedProduct, setSelectedProduct] = useState(null);
 
   const [navigationRestored, setNavigationRestored] = useState(false);
+
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [adminCheckLoading, setAdminCheckLoading] = useState(true);
 
   const [activePage, setActivePage] = useState(() => {
     const saved = readSavedNavigation();
@@ -120,6 +122,61 @@ function readSavedNavigation() {
     products,
     navigationRestored,
   ]);
+
+  
+  // =========================================
+  // CHECK PLATFORM ADMIN PERMISSIONS
+  // =========================================
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function checkPlatformAdmin() {
+      if (!session?.access_token) {
+        setIsPlatformAdmin(false);
+        setAdminCheckLoading(false);
+        return;
+      }
+
+      setAdminCheckLoading(true);
+
+      try {
+        const response = await fetch(
+          'https://multi-brand-platform.rei-12e.workers.dev/api/admin/me',
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${session.access_token}`
+            }
+          }
+        );
+
+        if (!response.ok) {
+          if (!cancelled) setIsPlatformAdmin(false);
+          return;
+        }
+
+        const data = await response.json();
+
+        if (!cancelled) {
+          setIsPlatformAdmin(data.isAdmin === true);
+        }
+      } catch (error) {
+        console.error('Admin permission check failed:', error);
+
+        if (!cancelled) setIsPlatformAdmin(false);
+      } finally {
+        if (!cancelled) setAdminCheckLoading(false);
+      }
+    }
+
+    checkPlatformAdmin();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.access_token]);
+
 
   // =========================================
   // KEEP OPEN PRODUCT DETAIL SYNCED WITH REFRESHED DATA
@@ -384,7 +441,13 @@ case 'Dashboard':
       archivedProducts={archivedProducts}
     />
   );
-
+case 'Admin':
+  return (
+    <div className="page-content">
+      <h1>Platform Administration</h1>
+      <p>Manage platform vendors and settings.</p>
+    </div>
+  );
       // =========================================
       // PRODUCTS
       // =========================================
