@@ -1083,6 +1083,318 @@ async function importProductsToShopify() {
     (product) => product.status === 'draft'
   ).length;
 
+// =========================================
+// CREATE PRODUCT FORM
+// =========================================
+
+if (showCreateForm) {
+  return (
+    <div className="products-page">
+      <div className="products-header">
+        <div>
+          <p className="eyebrow">PRODUCT MANAGEMENT</p>
+          <h2>Create product</h2>
+          <p>Create a new product and its variants for your brand.</p>
+        </div>
+
+        <button
+          type="button"
+          className="import-secondary-button"
+          onClick={() => {
+            setShowCreateForm(false);
+            setCreateError('');
+          }}
+        >
+          ← Back to products
+        </button>
+      </div>
+
+      {createError && (
+        <div className="import-error">
+          {createError}
+        </div>
+      )}
+
+      <div className="content-panel">
+        <h3>Product information</h3>
+
+        <div className="import-form-grid">
+          <label>
+            Product title *
+            <input
+              type="text"
+              value={createForm.title}
+              onChange={(event) =>
+                handleCreateTitleChange(event.target.value)
+              }
+              placeholder="e.g. Everyday Training Tee"
+            />
+          </label>
+
+          <label>
+            Product handle *
+            <input
+              type="text"
+              value={createForm.handle}
+              onChange={(event) =>
+                updateCreateField('handle', event.target.value)
+              }
+              placeholder="everyday-training-tee"
+            />
+          </label>
+
+          <label>
+            Product type
+            <input
+              type="text"
+              value={createForm.productType}
+              onChange={(event) =>
+                updateCreateField('productType', event.target.value)
+              }
+              placeholder="e.g. T-Shirts"
+            />
+          </label>
+
+          <label>
+            Tags
+            <input
+              type="text"
+              value={createForm.tags}
+              onChange={(event) =>
+                updateCreateField('tags', event.target.value)
+              }
+              placeholder="training, apparel, summer"
+            />
+          </label>
+        </div>
+
+        <label className="create-product-full-field">
+          Description
+          <textarea
+            value={createForm.description}
+            onChange={(event) =>
+              updateCreateField('description', event.target.value)
+            }
+            rows={5}
+            placeholder="Product description..."
+          />
+        </label>
+
+        <label className="create-product-status">
+          Product status
+          <select
+            value={createForm.status}
+            onChange={(event) =>
+              updateCreateField('status', event.target.value)
+            }
+          >
+            <option value="draft">Draft</option>
+            <option value="active">Active</option>
+          </select>
+          <small>New products are Draft by default and are not automatically published.</small>
+        </label>
+      </div>
+
+      <div className="content-panel">
+        <h3>Product options</h3>
+        <p>Set the option names shared by all variants.</p>
+
+        <div className="import-form-grid">
+          <label>
+            Option 1 name
+            <input
+              type="text"
+              value={createForm.option1Name}
+              onChange={(event) =>
+                updateCreateField('option1Name', event.target.value)
+              }
+              placeholder="Size"
+            />
+          </label>
+
+          <label>
+            Option 2 name
+            <input
+              type="text"
+              value={createForm.option2Name}
+              onChange={(event) =>
+                updateCreateField('option2Name', event.target.value)
+              }
+              placeholder="Colour"
+            />
+          </label>
+
+          <label>
+            Option 3 name
+            <input
+              type="text"
+              value={createForm.option3Name}
+              onChange={(event) =>
+                updateCreateField('option3Name', event.target.value)
+              }
+              placeholder="Material"
+            />
+          </label>
+        </div>
+      </div>
+
+      <div className="content-panel">
+        <div className="import-section-heading">
+          <div>
+            <h3>Variants</h3>
+            <p>Add one row for each size, colour or other variant combination.</p>
+          </div>
+
+          <button
+            type="button"
+            className="import-secondary-button"
+            onClick={addCreateVariant}
+          >
+            + Add variant
+          </button>
+        </div>
+
+        {createForm.variants.map((variant, index) => (
+          <div className="create-variant-row" key={index}>
+            <div className="create-variant-heading">
+              <strong>Variant {index + 1}</strong>
+
+              {createForm.variants.length > 1 && (
+                <button
+                  type="button"
+                  className="import-text-button"
+                  onClick={() => removeCreateVariant(index)}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+
+            <div className="import-form-grid">
+              {createForm.option1Name.trim() && (
+                <label>
+                  {createForm.option1Name}
+                  <input
+                    type="text"
+                    value={variant.option1Value}
+                    onChange={(event) =>
+                      updateCreateVariant(index, 'option1Value', event.target.value)
+                    }
+                    placeholder="e.g. Small"
+                  />
+                </label>
+              )}
+
+              {createForm.option2Name.trim() && (
+                <label>
+                  {createForm.option2Name}
+                  <input
+                    type="text"
+                    value={variant.option2Value}
+                    onChange={(event) =>
+                      updateCreateVariant(index, 'option2Value', event.target.value)
+                    }
+                    placeholder="e.g. Black"
+                  />
+                </label>
+              )}
+
+              {createForm.option3Name.trim() && (
+                <label>
+                  {createForm.option3Name}
+                  <input
+                    type="text"
+                    value={variant.option3Value}
+                    onChange={(event) =>
+                      updateCreateVariant(index, 'option3Value', event.target.value)
+                    }
+                    placeholder="e.g. Cotton"
+                  />
+                </label>
+              )}
+
+              <label>
+                SKU
+                <input
+                  type="text"
+                  value={variant.sku}
+                  onChange={(event) =>
+                    updateCreateVariant(index, 'sku', event.target.value)
+                  }
+                  placeholder="Optional"
+                />
+              </label>
+
+              <label>
+                Barcode
+                <input
+                  type="text"
+                  value={variant.barcode}
+                  onChange={(event) =>
+                    updateCreateVariant(index, 'barcode', event.target.value)
+                  }
+                  placeholder="Optional"
+                />
+              </label>
+
+              <label>
+                Price *
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={variant.price}
+                  onChange={(event) =>
+                    updateCreateVariant(index, 'price', event.target.value)
+                  }
+                  placeholder="8000"
+                />
+              </label>
+
+              <label>
+                Compare-at price
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={variant.compareAtPrice}
+                  onChange={(event) =>
+                    updateCreateVariant(index, 'compareAtPrice', event.target.value)
+                  }
+                  placeholder="Optional"
+                />
+              </label>
+            </div>
+          </div>
+        ))}
+
+        <p className="create-product-note">
+          Inventory tracking will be disabled. Products will not be published automatically.
+        </p>
+      </div>
+
+      <div className="create-product-actions">
+        <button
+          type="button"
+          className="import-secondary-button"
+          onClick={() => setShowCreateForm(false)}
+        >
+          Cancel
+        </button>
+
+        <button
+          type="button"
+          className="import-primary-button"
+          disabled={createLoading}
+          onClick={() => setCreateError('Form layout is ready. Product validation will be connected in the next step.')}
+        >
+          Review product
+        </button>
+      </div>
+    </div>
+  );
+}
+  
   if (showImporter) {
     return (
       <section className="products-page">
