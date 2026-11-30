@@ -68,6 +68,7 @@ function readSavedNavigation() {
     variants,
     productsLoading,
     productsError,
+    refreshProducts,
     orders,
     setOrders,
     ordersLoading,
