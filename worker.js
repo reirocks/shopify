@@ -7,13 +7,16 @@ export default {
     // SHOPIFY → SUPABASE PRODUCT SYNCHRONIZATION
     // =========================================
 
-    if (url.pathname === "/api/products-sync") {
+    const syncShopifyProducts = async (internal = false) => {
 
       // Require POST and a valid shared secret
       if (
-        request.method !== "POST" ||
-        request.headers.get("Authorization") !== `Bearer ${env.SYNC_SECRET}`
-      ) {
+  !internal &&
+  (
+    request.method !== "POST" ||
+    request.headers.get("Authorization") !== `Bearer ${env.SYNC_SECRET}`
+  )
+) {
         return Response.json(
           { error: "Unauthorized" },
           { status: 401 }
@@ -536,8 +539,12 @@ export default {
           { status: 500 }
         );
       }
+    };
+
+    if (url.pathname === "/api/products-sync") {
+      return await syncShopifyProducts(false);
     }
-    
+
     // =========================================
     // SHOPIFY ORDERS ACCESS TEST (READ-ONLY)
     // =========================================
@@ -2788,6 +2795,39 @@ if (url.pathname === "/api/products-publication") {
             }
           }
 
+          // =========================================
+          // AUTOMATIC SHOPIFY → SUPABASE SYNC
+          // =========================================
+
+          let syncResult = null;
+
+          if (createdProducts.length > 0 || updatedProducts.length > 0) {
+            const syncResponse = await syncShopifyProducts(true);
+            syncResult = await syncResponse.json();
+
+            if (!syncResponse.ok) {
+              return Response.json(
+                {
+                  error: "Shopify import succeeded, but Supabase product synchronization failed",
+                  details: syncResult,
+                  importResults: {
+                    createdProducts,
+                    updatedProducts,
+                    createdVariants,
+                    updatedVariants,
+                    skippedProducts,
+                    failedProducts
+                  }
+                },
+                { status: 502 }
+              );
+            }
+          }
+
+          // =========================================
+          // FINAL IMPORT RESPONSE
+          // =========================================
+
           return Response.json({
             success: failedProducts.length === 0,
             mode: "import",
@@ -2804,10 +2844,9 @@ if (url.pathname === "/api/products-publication") {
             createdVariants,
             updatedVariants,
             skippedProducts,
-            failedProducts
+            failedProducts,
+            syncResult
           });
-        }
-
 
         // 12. Return validation results without changing Shopify
         return Response.json({
