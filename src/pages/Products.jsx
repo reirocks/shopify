@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Papa from 'papaparse';
 
 const CSV_HEADERS = [
@@ -269,6 +269,12 @@ export default function Products({
   getProductInventory,
   formatPrice,
 }) {
+    // Online Store publication
+  const [publicationStatus, setPublicationStatus] = useState(null);
+  const [publicationLoading, setPublicationLoading] = useState(false);
+  const [publicationActionLoading, setPublicationActionLoading] = useState(false);
+  const [publicationError, setPublicationError] = useState('');
+  
   const [showImporter, setShowImporter] = useState(false);
 const [importPreview, setImportPreview] = useState(null);
 const [importFileName, setImportFileName] = useState('');
@@ -278,6 +284,123 @@ const [isParsing, setIsParsing] = useState(false);
 const [authTest, setAuthTest] = useState(null);
 const [isTestingAuth, setIsTestingAuth] = useState(false);
 
+    useEffect(() => {
+    if (!selectedProduct?.handle || !session?.access_token || !currentBrandId) {
+      setPublicationStatus(null);
+      setPublicationError('');
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadPublicationStatus() {
+      setPublicationLoading(true);
+      setPublicationError('');
+      setPublicationStatus(null);
+
+      try {
+        const response = await fetch(
+          'https://multi-brand-platform.rei-12e.workers.dev/api/products-publication',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({
+              brandId: currentBrandId,
+              handle: selectedProduct.handle,
+              action: 'status',
+            }),
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.error || 'Could not check publication status');
+        }
+
+        if (!cancelled) {
+          setPublicationStatus(result.published);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setPublicationError(error.message || 'Publication check failed');
+        }
+      } finally {
+        if (!cancelled) {
+          setPublicationLoading(false);
+        }
+      }
+    }
+
+    loadPublicationStatus();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedProduct?.handle, session?.access_token, currentBrandId]);
+
+  // =========================================
+  // ONLINE STORE - PUBLISH / UNPUBLISH
+  // =========================================
+
+  async function updateProductPublication() {
+    if (!selectedProduct?.handle || publicationStatus === null) return;
+
+    const action = publicationStatus ? 'unpublish' : 'publish';
+
+    const confirmed = window.confirm(
+      action === 'publish'
+        ? `Publish "${selectedProduct.title}" to the Online Store?`
+        : `Remove "${selectedProduct.title}" from the Online Store?`
+    );
+
+    if (!confirmed) return;
+
+    setPublicationActionLoading(true);
+    setPublicationError('');
+
+    try {
+      const response = await fetch(
+        'https://multi-brand-platform.rei-12e.workers.dev/api/products-publication',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            brandId: currentBrandId,
+            handle: selectedProduct.handle,
+            action,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message ||
+          result.error ||
+          'Publication update failed'
+        );
+      }
+
+      setPublicationStatus(result.published);
+
+    } catch (error) {
+      setPublicationError(
+        error.message || 'Publication update failed'
+      );
+    } finally {
+      setPublicationActionLoading(false);
+    }
+  }
+
+  
   // =========================================
 // SHOPIFY IMPORT VALIDATION STATE
 // =========================================
@@ -666,15 +789,74 @@ async function importProductsToShopify() {
                 <strong>Inventory</strong>
                 <span>{getProductInventory(product)}</span>
               </p>
+
               <p>
                 <strong>Variants</strong>
                 <span>{productVariants.length}</span>
               </p>
             </div>
+
+            {/* ONLINE STORE PUBLICATION CONTROLS */}
+
+            <div className="publication-panel">
+              <p className="eyebrow">ONLINE STORE</p>
+              <h3>Store publication</h3>
+
+              {publicationLoading ? (
+                <p>Checking publication status...</p>
+              ) : publicationStatus === null ? (
+                <p>Publication status unavailable.</p>
+              ) : (
+                <>
+                  <p>
+                    Status:{' '}
+                    <strong>
+                      {publicationStatus
+                        ? 'Published'
+                        : 'Not published'}
+                    </strong>
+                  </p>
+
+                  {String(product.status).toUpperCase() !== 'ACTIVE' &&
+                    !publicationStatus && (
+                      <p>
+                        This product must be Active before it can be
+                        published. Change its status in Shopify first.
+                      </p>
+                    )}
+
+                  <button
+                    type="button"
+                    className="import-secondary-button"
+                    onClick={updateProductPublication}
+                    disabled={
+                      publicationLoading ||
+                      publicationActionLoading ||
+                      publicationStatus === null ||
+                      (!publicationStatus &&
+                        String(product.status).toUpperCase() !== 'ACTIVE')
+                    }
+                  >
+                    {publicationActionLoading
+                      ? 'Updating...'
+                      : publicationStatus
+                        ? 'Unpublish from Online Store'
+                        : 'Publish to Online Store'}
+                  </button>
+                </>
+              )}
+
+              {publicationError && (
+                <p className="error-message">
+                  {publicationError}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="content-panel">
             <h3>Description</h3>
+
             <div className="product-description">
               {product.description ? (
                 <div
