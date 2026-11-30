@@ -3617,7 +3617,7 @@ if (url.pathname === "/api/products-publication") {
               );
             }
           }
-
+        }
         // 13. Synchronize the updated Shopify gallery to Supabase
         const syncResponse = await syncShopifyProducts(true);
         const syncResult = await syncResponse.json();
