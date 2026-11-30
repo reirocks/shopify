@@ -123,11 +123,17 @@ export default {
                       altText
                     }
 
-                    images(first: 20) {
+                    media(first: 250) {
                       edges {
                         node {
-                          url
-                          altText
+                          id
+                          mediaContentType
+                          ... on MediaImage {
+                            image {
+                              url
+                              altText
+                            }
+                          }
                         }
                       }
                     }
@@ -336,10 +342,16 @@ export default {
           }
 
           const productImages =
-            product.images.edges.map(edge => ({
-              url: edge.node.url,
-              altText: edge.node.altText
-            }));
+            product.media.edges
+              .filter(edge =>
+                edge.node.mediaContentType === "IMAGE" &&
+                edge.node.image?.url
+              )
+              .map(edge => ({
+                id: edge.node.id,
+                url: edge.node.image.url,
+                altText: edge.node.image.altText
+              }));
 
           matchedProducts.push({
             brand_id: brandId,
@@ -1193,6 +1205,7 @@ for (const brandOrder of order.brandOrders) {
     // VENDOR PRODUCT IMPORT - AUTHENTICATION & VALIDATION
     // =========================================
 
+// =========================================
 // VENDOR PRODUCT PUBLICATION
 // =========================================
 
