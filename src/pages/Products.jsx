@@ -281,6 +281,40 @@ const [importFileName, setImportFileName] = useState('');
 const [importError, setImportError] = useState('');
 const [isParsing, setIsParsing] = useState(false);
 
+  // =========================================
+// CREATE PRODUCT - FORM STATE
+// =========================================
+
+const [showCreateForm, setShowCreateForm] = useState(false);
+
+const [createForm, setCreateForm] = useState({
+  title: '',
+  handle: '',
+  description: '',
+  productType: '',
+  tags: '',
+  status: 'draft',
+
+  option1Name: 'Size',
+  option2Name: '',
+  option3Name: '',
+
+  variants: [
+    {
+      option1Value: '',
+      option2Value: '',
+      option3Value: '',
+      sku: '',
+      barcode: '',
+      price: '',
+      compareAtPrice: '',
+    },
+  ],
+});
+
+const [createError, setCreateError] = useState('');
+const [createLoading, setCreateLoading] = useState(false);
+
 const [authTest, setAuthTest] = useState(null);
 const [isTestingAuth, setIsTestingAuth] = useState(false);
 
