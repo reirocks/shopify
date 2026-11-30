@@ -537,16 +537,7 @@ export default {
         );
       }
     }
-          } catch (error) {
-        return Response.json(
-          {
-            error: "Product import failed",
-            details: error.message
-          },
-          { status: 500 }
-        );
-      }
-    }
+    
     // =========================================
     // SHOPIFY ORDERS ACCESS TEST (READ-ONLY)
     // =========================================
@@ -1864,7 +1855,16 @@ for (const brandOrder of order.brandOrders) {
           results: validationResults
         });
 
-
+   } catch (error) {
+        return Response.json(
+          {
+            error: "Product import failed",
+            details: error.message
+          },
+          { status: 500 }
+        );
+      }
+    }
 
     // =========================================
     // UNKNOWN API ROUTES
