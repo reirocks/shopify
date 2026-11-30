@@ -1355,6 +1355,7 @@ for (const brandOrder of order.brandOrders) {
           );
         }
 
+ 
         // 7. Connect to Shopify using private Worker credentials
         const tokenResponse = await fetch(
           `https://${env.SHOPIFY_STORE_DOMAIN}/admin/oauth/access_token`,
@@ -1382,7 +1383,24 @@ for (const brandOrder of order.brandOrders) {
           throw new Error("Shopify did not return an access token");
         }
 
-        // 8. Helper for Shopify GraphQL requests
+        // 8. Verify Shopify permissions
+        const grantedScopes = String(tokenData.scope || "")
+          .split(",")
+          .map(scope => scope.trim())
+          .filter(Boolean);
+
+        if (!grantedScopes.includes("write_products")) {
+          return Response.json(
+            {
+              error: "Shopify write_products permission is missing",
+              grantedScopes,
+              message: "Update the app permissions and approve them in Shopify Admin."
+            },
+            { status: 403 }
+          );
+        }
+
+        // 9. Helper for Shopify GraphQL requests
         const shopifyGraphQL = async (query, variables) => {
           const response = await fetch(
             `https://${env.SHOPIFY_STORE_DOMAIN}/admin/api/2026-10/graphql.json`,
