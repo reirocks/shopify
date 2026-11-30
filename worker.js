@@ -1501,7 +1501,7 @@ for (const brandOrder of order.brandOrders) {
           }
 
           // Prevent duplicate handles in the same CSV
-          if (seenHandles.has(handle)) {
+          if (seenHandles.has(normalizedHandle)) {
             validationResults.push({
               handle,
               title: product.title || "",
@@ -1511,19 +1511,19 @@ for (const brandOrder of order.brandOrders) {
             continue;
           }
 
-          seenHandles.add(handle);
+          seenHandles.add(normalizedHandle);
 
           // Find an existing Shopify product by handle
           const searchResults = await shopifyGraphQL(
             productQuery,
-            { search: `handle:${handle}` }
+            { search: `handle:${normalizedHandle}` }
           );
 
           const matchingProducts =
             searchResults.products.nodes || [];
 
           const existingProduct = matchingProducts.find(
-            item => item.handle === handle
+            item => String(item.handle || "").toLowerCase() === normalizedHandle
           ) || null;
 
           // Never allow one vendor to modify another vendor's product
@@ -1823,6 +1823,7 @@ for (const brandOrder of order.brandOrders) {
 
           for (const product of body.products) {
             const handle = String(product.handle || "").trim();
+            const normalizedHandle = handle.toLowerCase();
 
             const validation = validationResults.find(
               result => result.handle === handle
