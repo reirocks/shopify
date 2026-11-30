@@ -537,6 +537,16 @@ export default {
         );
       }
     }
+          } catch (error) {
+        return Response.json(
+          {
+            error: "Product import failed",
+            details: error.message
+          },
+          { status: 500 }
+        );
+      }
+    }
     // =========================================
     // SHOPIFY ORDERS ACCESS TEST (READ-ONLY)
     // =========================================
