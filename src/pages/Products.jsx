@@ -449,24 +449,30 @@ function prepareCreateProduct() {
     }
   }
 
-  const rows = createForm.variants.map((variant) => ({
-    handle,
-    title,
-    description: createForm.description,
-    productType: createForm.productType,
-    tags: createForm.tags,
-    status: createForm.status.toUpperCase(),
-    sku: variant.sku.trim(),
-    barcode: variant.barcode.trim(),
-    price: variant.price,
-    compareAtPrice: variant.compareAtPrice,
-    option1Name: optionNames[0],
-    option1Value: variant.option1Value.trim(),
-    option2Name: optionNames[1],
-    option2Value: variant.option2Value.trim(),
-    option3Name: optionNames[2],
-    option3Value: variant.option3Value.trim(),
-  }));
+const rows = createForm.variants.map((variant, index) => ({
+  rowNumber: index + 1,
+  handle,
+  title,
+  description: createForm.description,
+  productType: createForm.productType,
+  tags: createForm.tags,
+  status: createForm.status.toUpperCase(),
+
+  sku: variant.sku.trim(),
+  barcode: variant.barcode.trim(),
+  price: variant.price,
+  compareAtPrice: variant.compareAtPrice,
+
+  option1Name: optionNames[0],
+  option1Value: variant.option1Value.trim(),
+  option2Name: optionNames[1],
+  option2Value: variant.option2Value.trim(),
+  option3Name: optionNames[2],
+  option3Value: variant.option3Value.trim(),
+
+  variantAction: 'New variant',
+  errors: [],
+}));
 
   setImportPreview({
   groups: [
