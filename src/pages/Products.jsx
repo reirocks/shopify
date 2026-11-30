@@ -1828,6 +1828,7 @@ async function importProductsToShopify() {
           )}
         </div>
         )}
+         </div>  
       </section>
     );
   }
