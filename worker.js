@@ -2885,6 +2885,429 @@ if (url.pathname === "/api/products-publication") {
     }
 
 
+// =========================================
+// VENDOR PRODUCT DETAIL UPDATE
+// =========================================
+
+if (url.pathname === "/api/products-update") {
+  if (request.method !== "POST") {
+    return Response.json(
+      { error: "Method not allowed" },
+      { status: 405 }
+    );
+  }
+
+  try {
+    const authHeader = request.headers.get("Authorization");
+
+    if (!authHeader?.startsWith("Bearer ")) {
+      return Response.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
+    const accessToken = authHeader.slice(7);
+
+    const userResponse = await fetch(
+      `${env.SUPABASE_URL}/auth/v1/user`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${accessToken}`
+        }
+      }
+    );
+
+    if (!userResponse.ok) {
+      return Response.json(
+        { error: "Invalid session" },
+        { status: 401 }
+      );
+    }
+
+    const user = await userResponse.json();
+    const body = await request.json();
+
+    const { brandId, productId, product, variants } = body;
+
+    if (
+      !brandId ||
+      !productId ||
+      !product ||
+      !Array.isArray(variants)
+    ) {
+      return Response.json(
+        { error: "Brand, product and variant details are required" },
+        { status: 400 }
+      );
+    }
+
+    if (variants.length > 250) {
+      return Response.json(
+        { error: "Products with more than 250 variants are not supported" },
+        { status: 400 }
+      );
+    }
+
+    // Verify vendor membership.
+    const membershipResponse = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/brand_memberships?user_id=eq.${encodeURIComponent(user.id)}&brand_id=eq.${encodeURIComponent(brandId)}&select=id`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    const memberships = await membershipResponse.json();
+
+    if (!membershipResponse.ok || !memberships.length) {
+      return Response.json(
+        { error: "You do not have access to this brand" },
+        { status: 403 }
+      );
+    }
+
+    // Retrieve the brand.
+    const brandResponse = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/brands?id=eq.${encodeURIComponent(brandId)}&select=id,name`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    const brands = await brandResponse.json();
+    const brand = brands[0];
+
+    if (!brandResponse.ok || !brand) {
+      return Response.json(
+        { error: "Brand could not be found" },
+        { status: 404 }
+      );
+    }
+
+    // Retrieve the product from this vendor's catalogue.
+    const productResponse = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/products?id=eq.${encodeURIComponent(productId)}&brand_id=eq.${encodeURIComponent(brandId)}&select=id,shopify_product_id,vendor`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    const dbProducts = await productResponse.json();
+    const dbProduct = dbProducts[0];
+
+    if (!productResponse.ok || !dbProduct?.shopify_product_id) {
+      return Response.json(
+        { error: "Product could not be found for this brand" },
+        { status: 404 }
+      );
+    }
+
+    // Shopify authentication.
+    const tokenResponse = await fetch(
+      `https://${env.SHOPIFY_STORE_DOMAIN}/admin/oauth/access_token`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          grant_type: "client_credentials",
+          client_id: env.SHOPIFY_CLIENT_ID,
+          client_secret: env.SHOPIFY_CLIENT_SECRET
+        })
+      }
+    );
+
+    const tokenData = await tokenResponse.json();
+
+    if (!tokenResponse.ok || !tokenData.access_token) {
+      throw new Error("Shopify authentication failed");
+    }
+
+    const shopifyToken = tokenData.access_token;
+
+    // Check required Shopify permissions.
+    const shopResponse = await fetch(
+      `https://${env.SHOPIFY_STORE_DOMAIN}/admin/oauth/access_scopes.json`,
+      {
+        headers: {
+          "X-Shopify-Access-Token": shopifyToken
+        }
+      }
+    );
+
+    const shopData = await shopResponse.json();
+    const scopes = (shopData.access_scopes || []).map(
+      scope => scope.handle
+    );
+
+    if (!scopes.includes("write_products")) {
+      throw new Error("Shopify write_products permission is required");
+    }
+
+    const shopifyGraphQL = async (query, variables = {}) => {
+      const response = await fetch(
+        `https://${env.SHOPIFY_STORE_DOMAIN}/admin/api/2026-10/graphql.json`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Shopify-Access-Token": shopifyToken
+          },
+          body: JSON.stringify({ query, variables })
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || result.errors?.length) {
+        throw new Error(
+          result.errors?.map(error => error.message).join("; ") ||
+          "Shopify GraphQL request failed"
+        );
+      }
+
+      return result.data;
+    };
+
+    const checkUserErrors = (payload, label) => {
+      if (payload?.userErrors?.length) {
+        throw new Error(
+          `${label}: ${payload.userErrors.map(error => error.message).join("; ")}`
+        );
+      }
+    };
+
+    // Re-fetch the Shopify product and verify ownership.
+    const productQuery = `
+      query ProductForDetailUpdate($id: ID!) {
+        product(id: $id) {
+          id
+          title
+          vendor
+          variants(first: 250) {
+            nodes {
+              id
+              sku
+              barcode
+              price
+              compareAtPrice
+            }
+            pageInfo {
+              hasNextPage
+            }
+          }
+        }
+      }
+    `;
+
+    const shopifyProductId = dbProduct.shopify_product_id.startsWith("gid://")
+      ? dbProduct.shopify_product_id
+      : `gid://shopify/Product/${dbProduct.shopify_product_id}`;
+
+    const productData = await shopifyGraphQL(
+      productQuery,
+      { id: shopifyProductId }
+    );
+
+    const existingProduct = productData.product;
+
+    if (!existingProduct) {
+      return Response.json(
+        { error: "Shopify product could not be found" },
+        { status: 404 }
+      );
+    }
+
+    if (existingProduct.vendor !== brand.name) {
+      return Response.json(
+        { error: "Product vendor does not match this brand" },
+        { status: 403 }
+      );
+    }
+
+    if (existingProduct.variants.pageInfo.hasNextPage) {
+      throw new Error(
+        "This product has more than 250 variants and cannot be edited here"
+      );
+    }
+
+    const allowedStatuses = [
+      "ACTIVE",
+      "DRAFT",
+      "ARCHIVED",
+      "UNLISTED"
+    ];
+
+    const status = String(product.status || "").toUpperCase();
+
+    if (!allowedStatuses.includes(status)) {
+      throw new Error("Invalid product status");
+    }
+
+    if (!String(product.title || "").trim()) {
+      throw new Error("Product title is required");
+    }
+
+    if (
+      !Array.isArray(product.tags) ||
+      product.tags.some(tag => typeof tag !== "string")
+    ) {
+      throw new Error("Product tags must be an array of text values");
+    }
+
+    const productMutation = `
+      mutation UpdateVendorProduct($product: ProductUpdateInput!) {
+        productUpdate(product: $product) {
+          product {
+            id
+            title
+          }
+          userErrors {
+            field
+            message
+          }
+        }
+      }
+    `;
+
+    const productUpdateData = await shopifyGraphQL(
+      productMutation,
+      {
+        product: {
+          id: shopifyProductId,
+          vendor: brand.name,
+          title: String(product.title).trim(),
+          descriptionHtml: String(product.description ?? ""),
+          productType: String(product.productType ?? ""),
+          tags: [...new Set(product.tags.map(tag => tag.trim()).filter(Boolean))],
+          status
+        }
+      }
+    );
+
+    checkUserErrors(
+      productUpdateData.productUpdate,
+      "Product update"
+    );
+
+    // Update existing variants only. No variants are created or deleted here.
+    const existingVariantIds = new Set(
+      existingProduct.variants.nodes.map(variant => variant.id)
+    );
+
+    const updatedVariantIds = new Set();
+
+    const variantInputs = variants.map(variant => {
+      if (!existingVariantIds.has(variant.id)) {
+        throw new Error(
+          "A submitted variant does not belong to this product"
+        );
+      }
+
+      if (updatedVariantIds.has(variant.id)) {
+        throw new Error("Duplicate variant submitted");
+      }
+
+      updatedVariantIds.add(variant.id);
+
+      const price = Number(variant.price);
+
+      if (!Number.isFinite(price) || price < 0) {
+        throw new Error("Every variant must have a valid price");
+      }
+
+      const input = {
+        id: variant.id,
+        price: String(variant.price),
+        inventoryPolicy: "CONTINUE",
+        barcode: String(variant.barcode ?? ""),
+        compareAtPrice: variant.compareAtPrice === "" ||
+          variant.compareAtPrice == null
+            ? null
+            : String(variant.compareAtPrice)
+      };
+
+      return input;
+    });
+
+    if (variantInputs.length) {
+      const variantMutation = `
+        mutation UpdateVendorVariants(
+          $productId: ID!,
+          $variants: [ProductVariantsBulkInput!]!
+        ) {
+          productVariantsBulkUpdate(
+            productId: $productId,
+            variants: $variants
+          ) {
+            product {
+              id
+            }
+            userErrors {
+              field
+              message
+            }
+          }
+        }
+      `;
+
+      const variantData = await shopifyGraphQL(
+        variantMutation,
+        {
+          productId: shopifyProductId,
+          variants: variantInputs
+        }
+      );
+
+      checkUserErrors(
+        variantData.productVariantsBulkUpdate,
+        "Variant update"
+      );
+    }
+
+    // Synchronise Shopify changes back to Supabase.
+    const syncResponse = await syncShopifyProducts(true);
+    const syncResult = await syncResponse.json();
+
+    if (!syncResponse.ok) {
+      return Response.json(
+        {
+          error: "Shopify was updated, but Supabase synchronization failed",
+          details: syncResult
+        },
+        { status: 502 }
+      );
+    }
+
+    return Response.json({
+      success: true,
+      message: "Product details updated successfully",
+      sync: syncResult
+    });
+
+  } catch (error) {
+    return Response.json(
+      {
+        error: "Product update failed",
+        details: error.message
+      },
+      { status: 500 }
+    );
+  }
+}
+
+    
     // =========================================
     // VENDOR PRODUCT IMAGE MANAGEMENT
     // =========================================
