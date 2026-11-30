@@ -1730,76 +1730,6 @@ for (const brandOrder of order.brandOrders) {
               }
             }
           `;
-
-const onlineStorePublicationQuery = `
-  query GetOnlineStorePublication {
-    publications(first: 20) {
-      nodes {
-        id
-        name
-      }
-    }
-  }
-`;
-
-const publishProductMutation = `
-  mutation PublishImportedProduct(
-    $id: ID!,
-    $input: [PublicationInput!]!
-  ) {
-    publishablePublish(id: $id, input: $input) {
-      userErrors {
-        field
-        message
-      }
-    }
-  }
-`;
-
-let onlineStorePublicationId = null;
-
-const getOnlineStorePublicationId = async () => {
-  if (onlineStorePublicationId) {
-    return onlineStorePublicationId;
-  }
-
-  const publicationData = await shopifyGraphQL(
-    onlineStorePublicationQuery,
-    {}
-  );
-
-  const publications = publicationData.publications?.nodes || [];
-
-  const onlineStore = publications.find(
-    publication =>
-      publication.name.trim().toLowerCase() === "online store"
-  );
-
-  if (!onlineStore) {
-    throw new Error("Shopify Online Store publication was not found");
-  }
-
-  onlineStorePublicationId = onlineStore.id;
-
-  return onlineStorePublicationId;
-};
-
-const publishProductToOnlineStore = async (productId) => {
-  const publicationId = await getOnlineStorePublicationId();
-
-  const publishData = await shopifyGraphQL(
-    publishProductMutation,
-    {
-      id: productId,
-      input: [{ publicationId }]
-    }
-  );
-
-  checkUserErrors(
-    publishData.publishablePublish,
-    "Online Store publishing"
-  );
-};
           
           const createProductMutation = `
             mutation CreateImportedProduct(
@@ -2245,11 +2175,6 @@ const publishProductToOnlineStore = async (productId) => {
                   }
                 }
 
-                // Publish active products to the Online Store.
-                if (status === "ACTIVE") {
-                  await publishProductToOnlineStore(shopifyProductId);
-                }
-
                 continue;
               }
 
@@ -2432,14 +2357,6 @@ const publishProductToOnlineStore = async (productId) => {
                 }
               }
 
-              // Publish active products to the Online Store.
-              const finalStatus = hasValue(product.status)
-                ? String(product.status).toUpperCase()
-                : freshProduct.status;
-
-              if (finalStatus === "ACTIVE") {
-                await publishProductToOnlineStore(shopifyProductId);
-              }
             } catch (error) {
               failedProducts.push({
                 handle,
