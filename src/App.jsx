@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react';
+import { supabase } from './supabase';
 import { useAuth } from './hooks/useAuth';
 import { useVendorData } from './hooks/useVendorData';
 import './style.css';
@@ -49,7 +50,12 @@ function readSavedNavigation() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedProduct, setSelectedProduct] = useState(null);
-
+  // Mandatory password setup
+  const [setupPassword, setSetupPassword] = useState('');
+  const [confirmSetupPassword, setConfirmSetupPassword] = useState('');
+  const [passwordSetupSaving, setPasswordSetupSaving] = useState(false);
+  const [passwordSetupError, setPasswordSetupError] = useState('');
+  
   const [navigationRestored, setNavigationRestored] = useState(false);
 
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
@@ -246,6 +252,82 @@ async function handleLogout() {
   setActivePage('Dashboard');
   setError('');
 }
+  // =========================================
+// COMPLETE MANDATORY PASSWORD SETUP
+// =========================================
+
+async function handlePasswordSetup(event) {
+  event.preventDefault();
+
+  setPasswordSetupError('');
+
+  if (setupPassword.length < 12) {
+    setPasswordSetupError(
+      'Your new password must be at least 12 characters long.'
+    );
+    return;
+  }
+
+  if (setupPassword !== confirmSetupPassword) {
+    setPasswordSetupError('The passwords do not match.');
+    return;
+  }
+
+  if (!session?.access_token) {
+    setPasswordSetupError('Your session has expired. Please sign in again.');
+    return;
+  }
+
+  setPasswordSetupSaving(true);
+
+  try {
+    const response = await fetch(
+      'https://multi-brand-platform.rei-12e.workers.dev/api/account/complete-password-setup',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          newPassword: setupPassword
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Could not update your password.');
+    }
+
+    // Refresh the Supabase session to obtain updated app metadata.
+    const { data: refreshData, error: refreshError } =
+      await supabase.auth.refreshSession();
+
+    if (refreshError) {
+      throw new Error(
+        'Your password was saved, but your session could not be refreshed. Please sign out and sign in again.'
+      );
+    }
+
+    if (
+      refreshData.session?.user?.app_metadata?.must_change_password === true
+    ) {
+      throw new Error(
+        'Your password was saved, but the account still requires password setup. Please sign out and sign in again.'
+      );
+    }
+
+    setSetupPassword('');
+    setConfirmSetupPassword('');
+
+  } catch (err) {
+    setPasswordSetupError(err.message);
+  } finally {
+    setPasswordSetupSaving(false);
+  }
+}
       
   // =========================================
   // LOADING SCREEN
@@ -305,6 +387,88 @@ async function handleLogout() {
     );
   }
 
+  // =========================================
+  // MANDATORY PASSWORD SETUP
+  // =========================================
+
+  if (session.user?.app_metadata?.must_change_password === true) {
+    return (
+      <main className="app">
+        <section className="login-panel">
+          <p className="eyebrow">MULTI-BRAND PLATFORM</p>
+
+          <h1>Create Your Password</h1>
+
+          <p className="intro">
+            Before accessing your vendor portal, please create a new password.
+          </p>
+
+          <form onSubmit={handlePasswordSetup}>
+            <label htmlFor="new-setup-password">
+              New password
+            </label>
+
+            <input
+              id="new-setup-password"
+              type="password"
+              value={setupPassword}
+              onChange={(event) => setSetupPassword(event.target.value)}
+              placeholder="At least 12 characters"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={128}
+              required
+            />
+
+            <label htmlFor="confirm-setup-password">
+              Confirm new password
+            </label>
+
+            <input
+              id="confirm-setup-password"
+              type="password"
+              value={confirmSetupPassword}
+              onChange={(event) => setConfirmSetupPassword(event.target.value)}
+              placeholder="Enter your new password again"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={128}
+              required
+            />
+
+            {passwordSetupError && (
+              <p className="error-message">
+                {passwordSetupError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={passwordSetupSaving}
+            >
+              {passwordSetupSaving
+                ? 'Saving password...'
+                : 'Save New Password'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={handleLogout}
+            disabled={passwordSetupSaving}
+          >
+            Sign out
+          </button>
+
+          <p className="footer-note">
+            Your new password must contain at least 12 characters.
+          </p>
+        </section>
+      </main>
+    );
+  }
+  
   // =========================================
   // BRAND INFORMATION
   // =========================================
