@@ -398,6 +398,21 @@ window.prompt(
                     <span>Contact Email</span>
                     {vendor.contact_email || '—'}
                   </p>
+                    <p>
+    <span>Login Account</span>
+    {vendor.login_account_status === 'created'
+      ? 'Created'
+      : vendor.login_account_status === 'not_created'
+        ? 'Not Created'
+        : vendor.login_account_status === 'multiple'
+          ? 'Multiple Accounts'
+          : 'Needs Attention'}
+  </p>
+
+  <p>
+    <span>Login Email</span>
+    {vendor.login_email || '—'}
+  </p>
                   <p>
                     <span>Introduced by</span>
                     {vendor.introduced_by || '—'}
@@ -422,11 +437,17 @@ window.prompt(
                     type="button"
                     className="admin-edit-button"
                     onClick={() => createVendorLogin(vendor)}
-                    disabled={!vendor.contact_email || invitingVendorId !== null}
+                    disabled={
+                      !vendor.contact_email ||
+                      vendor.login_membership_exists ||
+                      invitingVendorId !== null
+                    }
                   >
                     {invitingVendorId === vendor.id
                       ? 'Creating...'
-                      : 'Create Vendor Login'}
+                      : vendor.login_membership_exists
+                        ? 'Login Already Created'
+                        : 'Create Vendor Login'}
                   </button>
                   <button
   type="button"
