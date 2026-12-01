@@ -3161,6 +3161,9 @@ if (url.pathname === "/api/admin/vendors-save") {
     const introducedBy = typeof body.introduced_by === "string"
       ? body.introduced_by.trim()
       : "";
+    const contactEmail = typeof body.contact_email === "string"
+  ? body.contact_email.trim().toLowerCase()
+  : "";
     const subdomain = typeof body.subdomain === "string"
       ? body.subdomain.trim().toLowerCase()
       : "";
@@ -3200,6 +3203,7 @@ if (url.pathname === "/api/admin/vendors-save") {
     const vendorData = {
       name,
       slug,
+      contact_email: contactEmail || null,
       introduced_by: introducedBy || null,
       subdomain: subdomain || null,
       is_active: isActive
