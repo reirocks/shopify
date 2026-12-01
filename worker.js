@@ -3083,6 +3083,189 @@ if (url.pathname === "/api/products-publication") {
 
 
 // =========================================
+// PLATFORM ADMIN SAVE VENDOR
+// =========================================
+
+if (url.pathname === "/api/admin/vendors-save") {
+  if (request.method !== "POST") {
+    return Response.json(
+      { error: "Method not allowed" },
+      { status: 405 }
+    );
+  }
+
+  try {
+    const authHeader = request.headers.get("Authorization");
+
+    if (!authHeader?.startsWith("Bearer ")) {
+      return Response.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
+    const accessToken = authHeader.slice(7);
+
+    // Verify the user's Supabase session.
+    const userResponse = await fetch(
+      `${env.SUPABASE_URL}/auth/v1/user`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${accessToken}`
+        }
+      }
+    );
+
+    if (!userResponse.ok) {
+      return Response.json(
+        { error: "Invalid session" },
+        { status: 401 }
+      );
+    }
+
+    const user = await userResponse.json();
+
+    // Verify platform administrator permissions.
+    const adminResponse = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/platform_admins?select=user_id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    if (!adminResponse.ok) {
+      return Response.json(
+        { error: "Failed to verify administrator permissions" },
+        { status: 502 }
+      );
+    }
+
+    const adminRecords = await adminResponse.json();
+
+    if (!Array.isArray(adminRecords) || adminRecords.length === 0) {
+      return Response.json(
+        { error: "Platform administrator access required" },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json();
+
+    const vendorId = body.id || null;
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const slug = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
+    const introducedBy = typeof body.introduced_by === "string"
+      ? body.introduced_by.trim()
+      : "";
+    const subdomain = typeof body.subdomain === "string"
+      ? body.subdomain.trim().toLowerCase()
+      : "";
+    const isActive = body.is_active;
+
+    if (!name || !slug) {
+      return Response.json(
+        { error: "Vendor name and slug are required" },
+        { status: 400 }
+      );
+    }
+
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      return Response.json(
+        { error: "Slug must contain lowercase letters, numbers, and hyphens only" },
+        { status: 400 }
+      );
+    }
+
+    if (
+      subdomain &&
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(subdomain)
+    ) {
+      return Response.json(
+        { error: "Subdomain must contain lowercase letters, numbers, and hyphens only" },
+        { status: 400 }
+      );
+    }
+
+    if (typeof isActive !== "boolean") {
+      return Response.json(
+        { error: "Storefront status must be ON or OFF" },
+        { status: 400 }
+      );
+    }
+
+    const vendorData = {
+      name,
+      slug,
+      introduced_by: introducedBy || null,
+      subdomain: subdomain || null,
+      is_active: isActive
+    };
+
+    let saveUrl;
+    let saveMethod;
+
+    if (vendorId) {
+      saveUrl =
+        `${env.SUPABASE_URL}/rest/v1/brands?id=eq.${encodeURIComponent(vendorId)}`;
+      saveMethod = "PATCH";
+    } else {
+      saveUrl = `${env.SUPABASE_URL}/rest/v1/brands`;
+      saveMethod = "POST";
+    }
+
+    const saveResponse = await fetch(saveUrl, {
+      method: saveMethod,
+      headers: {
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "return=representation"
+      },
+      body: JSON.stringify(vendorData)
+    });
+
+    const savedVendors = await saveResponse.json();
+
+    if (!saveResponse.ok) {
+      return Response.json(
+        {
+          error: "Failed to save vendor",
+          details: savedVendors.message || savedVendors.details || "Database request failed"
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!Array.isArray(savedVendors) || savedVendors.length === 0) {
+      return Response.json(
+        { error: "No vendor record was returned after saving" },
+        { status: 500 }
+      );
+    }
+
+    return Response.json({
+      success: true,
+      vendor: savedVendors[0]
+    });
+
+  } catch (error) {
+    return Response.json(
+      {
+        error: "Vendor save request failed",
+        details: error.message
+      },
+      { status: 500 }
+    );
+  }
+}
+
+    
+
+// =========================================
 // VENDOR PRODUCT DETAIL UPDATE
 // =========================================
 
