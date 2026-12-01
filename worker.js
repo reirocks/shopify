@@ -1380,16 +1380,27 @@ if (url.pathname === "/api/products-publication") {
       .map(scope => scope.trim())
       .filter(Boolean);
 
-    if (!grantedScopes.includes("write_publications")) {
-      return Response.json(
-        {
-          error: "Shopify write_publications permission is missing",
-          grantedScopes,
-          message: "Update the app permissions and approve them in Shopify Admin."
-        },
-        { status: 403 }
-      );
-    }
+    if (!grantedScopes.includes("write_products")) {
+  return Response.json(
+    {
+      error: "Shopify write_products permission is missing",
+      grantedScopes,
+      message: "Update the app permissions and approve them in Shopify Admin."
+    },
+    { status: 403 }
+  );
+}
+
+if (!grantedScopes.includes("write_publications")) {
+  return Response.json(
+    {
+      error: "Shopify write_publications permission is missing",
+      grantedScopes,
+      message: "Update the app permissions and approve them in Shopify Admin."
+    },
+    { status: 403 }
+  );
+}
 
     // 7. Shopify GraphQL helper
     const shopifyGraphQL = async (query, variables) => {
@@ -1880,6 +1891,116 @@ if (url.pathname === "/api/products-publication") {
           return result.data;
         };
 
+                // Find the Online Store publication.
+        const publicationData = await shopifyGraphQL(
+          `
+            query GetOnlineStorePublication {
+              publications(first: 50) {
+                nodes {
+                  id
+                  name
+                }
+              }
+            }
+          `,
+          {}
+        );
+
+        const onlineStorePublication =
+          publicationData.publications.nodes.find(
+            publication =>
+              publication.name.trim().toLowerCase() === "online store"
+          );
+
+        if (!onlineStorePublication) {
+          throw new Error("Shopify Online Store publication was not found");
+        }
+
+        // Automatically publish or unpublish a product based on its status.
+        const setProductPublication = async (productId, status) => {
+          const statusData = await shopifyGraphQL(
+            `
+              query GetProductPublicationStatus(
+                $id: ID!,
+                $publicationId: ID!
+              ) {
+                product(id: $id) {
+                  publishedOnPublication(
+                    publicationId: $publicationId
+                  )
+                }
+              }
+            `,
+            {
+              id: productId,
+              publicationId: onlineStorePublication.id
+            }
+          );
+
+          const isPublished =
+            statusData.product?.publishedOnPublication;
+
+          if (typeof isPublished !== "boolean") {
+            throw new Error("Could not determine product publication status");
+          }
+
+          if (status === "ACTIVE" && !isPublished) {
+            const result = await shopifyGraphQL(
+              `
+                mutation PublishImportedProduct(
+                  $id: ID!,
+                  $input: [PublicationInput!]!
+                ) {
+                  publishablePublish(id: $id, input: $input) {
+                    userErrors {
+                      field
+                      message
+                    }
+                  }
+                }
+              `,
+              {
+                id: productId,
+                input: [{ publicationId: onlineStorePublication.id }]
+              }
+            );
+
+            checkUserErrors(
+              result.publishablePublish,
+              "Product publication"
+            );
+          }
+
+          if (
+            ["DRAFT", "ARCHIVED", "UNLISTED"].includes(status) &&
+            isPublished
+          ) {
+            const result = await shopifyGraphQL(
+              `
+                mutation UnpublishImportedProduct(
+                  $id: ID!,
+                  $input: [PublicationInput!]!
+                ) {
+                  publishableUnpublish(id: $id, input: $input) {
+                    userErrors {
+                      field
+                      message
+                    }
+                  }
+                }
+              `,
+              {
+                id: productId,
+                input: [{ publicationId: onlineStorePublication.id }]
+              }
+            );
+
+            checkUserErrors(
+              result.publishableUnpublish,
+              "Product unpublication"
+            );
+          }
+        };
 
         // 9. Validate products against Shopify
 
@@ -2067,8 +2188,6 @@ if (url.pathname === "/api/products-publication") {
             variants: variantResults
           });
         }
-
-
 
 
         // 11. LIVE IMPORT - CREATE AND UPDATE PRODUCTS AND VARIANTS
@@ -2618,6 +2737,12 @@ if (url.pathname === "/api/products-publication") {
                   }
                 }
 
+                // Publish or unpublish according to the imported status.
+                await setProductPublication(
+                  shopifyProductId,
+                  status
+                );
+
                 continue;
               }
 
@@ -2800,6 +2925,16 @@ if (url.pathname === "/api/products-publication") {
                 }
               }
 
+              // Publish or unpublish according to the imported status.
+              const finalStatus = hasValue(product.status)
+                ? String(product.status).toUpperCase()
+                : freshProduct.status;
+
+              await setProductPublication(
+                shopifyProductId,
+                finalStatus
+              );
+              
             } catch (error) {
               failedProducts.push({
                 handle,
