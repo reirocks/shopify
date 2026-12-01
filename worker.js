@@ -1965,10 +1965,13 @@ if (!grantedScopes.includes("write_publications")) {
               }
             );
 
-            checkUserErrors(
-              result.publishablePublish,
-              "Product publication"
-            );
+            if (result.publishablePublish?.userErrors?.length) {
+  throw new Error(
+    result.publishablePublish.userErrors
+      .map(error => error.message)
+      .join("; ")
+  );
+}
           }
 
           if (
