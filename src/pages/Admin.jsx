@@ -298,13 +298,26 @@ export default function Admin({ session }) {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  className="admin-edit-button"
-                  onClick={() => openEditVendorForm(vendor)}
-                >
-                  Edit Vendor
-                </button>
+                <div className="admin-vendor-actions">
+                  <button
+                    type="button"
+                    className="admin-edit-button"
+                    onClick={() => openEditVendorForm(vendor)}
+                  >
+                    Edit Vendor
+                  </button>
+
+                  <button
+                    type="button"
+                    className="admin-edit-button"
+                    onClick={() => inviteVendor(vendor)}
+                    disabled={!vendor.contact_email || invitingVendorId !== null}
+                  >
+                    {invitingVendorId === vendor.id
+                      ? 'Sending...'
+                      : 'Invite Vendor'}
+                  </button>
+                </div>
               </div>
             ))
           )}
