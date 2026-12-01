@@ -1762,24 +1762,7 @@ async function importProductsToShopify() {
                       </p>
                     )}
 
-                  <button
-                    type="button"
-                    className="import-secondary-button"
-                    onClick={updateProductPublication}
-                    disabled={
-                      publicationLoading ||
-                      publicationActionLoading ||
-                      publicationStatus === null ||
-                      (!publicationStatus &&
-                        String(product.status).toUpperCase() !== 'ACTIVE')
-                    }
-                  >
-                    {publicationActionLoading
-                      ? 'Updating...'
-                      : publicationStatus
-                        ? 'Unpublish from Online Store'
-                        : 'Publish to Online Store'}
-                  </button>
+             
                 </>
               )}
 
