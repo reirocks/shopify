@@ -17,6 +17,13 @@ export default function Admin({ session }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  {inviteMessage && (
+  <p className="admin-success-message">{inviteMessage}</p>
+)}
+
+{inviteError && (
+  <p className="error-message">{inviteError}</p>
+)}
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
   const [showForm, setShowForm] = useState(false);
