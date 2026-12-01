@@ -141,6 +141,52 @@ export default function Admin({ session }) {
     }
   }
 
+  async function inviteVendor(vendor) {
+    if (!vendor.contact_email) {
+      setInviteError('Please add a contact email before sending an invitation.');
+      setInviteMessage('');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Send a vendor invitation to ${vendor.contact_email}?`
+    );
+
+    if (!confirmed) return;
+
+    setInvitingVendorId(vendor.id);
+    setInviteMessage('');
+    setInviteError('');
+
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/admin/vendors-invite`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            vendorId: vendor.id
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to send invitation');
+      }
+
+      setInviteMessage(data.message || 'Invitation sent successfully.');
+    } catch (err) {
+      setInviteError(err.message);
+    } finally {
+      setInvitingVendorId(null);
+    }
+  }
+  
   return (
     <div className="admin-page">
       <div className="admin-page-header">
