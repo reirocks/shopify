@@ -3267,7 +3267,260 @@ if (url.pathname === "/api/admin/vendors-save") {
   }
 }
 
-    
+  
+// =========================================
+// PLATFORM ADMIN INVITE VENDOR
+// =========================================
+
+if (url.pathname === "/api/admin/vendors-invite") {
+  if (request.method !== "POST") {
+    return Response.json(
+      { error: "Method not allowed" },
+      { status: 405 }
+    );
+  }
+
+  try {
+    const authHeader = request.headers.get("Authorization");
+
+    if (!authHeader?.startsWith("Bearer ")) {
+      return Response.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
+    const accessToken = authHeader.slice(7);
+
+    // Verify the user's Supabase session.
+    const userResponse = await fetch(
+      `${env.SUPABASE_URL}/auth/v1/user`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${accessToken}`
+        }
+      }
+    );
+
+    if (!userResponse.ok) {
+      return Response.json(
+        { error: "Invalid session" },
+        { status: 401 }
+      );
+    }
+
+    const user = await userResponse.json();
+
+    // Verify platform administrator permissions.
+    const adminResponse = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/platform_admins?select=user_id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    if (!adminResponse.ok) {
+      return Response.json(
+        { error: "Failed to verify administrator permissions" },
+        { status: 502 }
+      );
+    }
+
+    const adminRecords = await adminResponse.json();
+
+    if (!Array.isArray(adminRecords) || adminRecords.length === 0) {
+      return Response.json(
+        { error: "Platform administrator access required" },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json();
+    const vendorId = body.vendorId;
+
+    if (
+      typeof vendorId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(vendorId)
+    ) {
+      return Response.json(
+        { error: "A valid vendor ID is required" },
+        { status: 400 }
+      );
+    }
+
+    // Retrieve the vendor and its saved contact email.
+    const vendorResponse = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/brands?select=id,name,contact_email&id=eq.${encodeURIComponent(vendorId)}&limit=1`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    if (!vendorResponse.ok) {
+      return Response.json(
+        { error: "Failed to retrieve vendor" },
+        { status: 502 }
+      );
+    }
+
+    const vendorRecords = await vendorResponse.json();
+
+    if (!Array.isArray(vendorRecords) || vendorRecords.length === 0) {
+      return Response.json(
+        { error: "Vendor not found" },
+        { status: 404 }
+      );
+    }
+
+    const vendor = vendorRecords[0];
+    const email = vendor.contact_email?.trim().toLowerCase();
+
+    if (!email) {
+      return Response.json(
+        { error: "Please add a contact email to this vendor first" },
+        { status: 400 }
+      );
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return Response.json(
+        { error: "The vendor contact email is invalid" },
+        { status: 400 }
+      );
+    }
+
+    // Send the Supabase invitation.
+    const inviteUrl = new URL(
+      `${env.SUPABASE_URL}/auth/v1/invite`
+    );
+
+    inviteUrl.searchParams.set(
+      "redirect_to",
+      "https://multi-brand-platform.rei-12e.workers.dev/?welcome=1"
+    );
+
+    const inviteResponse = await fetch(inviteUrl.toString(), {
+      method: "POST",
+      headers: {
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        email,
+        data: {
+          brand_id: vendor.id,
+          brand_name: vendor.name,
+          role: "vendor"
+        }
+      })
+    });
+
+    const invitedUser = await inviteResponse.json();
+
+    if (!inviteResponse.ok) {
+      const inviteError =
+        invitedUser.msg ||
+        invitedUser.message ||
+        invitedUser.error_description ||
+        "Invitation could not be sent";
+
+      return Response.json(
+        {
+          error: inviteError,
+          details: inviteError
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!invitedUser.id) {
+      return Response.json(
+        { error: "Invitation was sent but no user ID was returned" },
+        { status: 502 }
+      );
+    }
+
+    // Check whether this user already has membership in this vendor.
+    const membershipCheck = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/brand_memberships?select=id&user_id=eq.${encodeURIComponent(invitedUser.id)}&brand_id=eq.${encodeURIComponent(vendor.id)}&limit=1`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    if (!membershipCheck.ok) {
+      return Response.json(
+        {
+          error: "Invitation sent, but vendor membership could not be checked"
+        },
+        { status: 502 }
+      );
+    }
+
+    const existingMemberships = await membershipCheck.json();
+
+    if (!Array.isArray(existingMemberships) || existingMemberships.length === 0) {
+      // Assign the invited user to this vendor.
+      const membershipResponse = await fetch(
+        `${env.SUPABASE_URL}/rest/v1/brand_memberships`,
+        {
+          method: "POST",
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+            "Content-Type": "application/json",
+            Prefer: "return=representation"
+          },
+          body: JSON.stringify({
+            user_id: invitedUser.id,
+            brand_id: vendor.id,
+            role: "vendor"
+          })
+        }
+      );
+
+      if (!membershipResponse.ok) {
+        const membershipError = await membershipResponse.json();
+
+        return Response.json(
+          {
+            error: "Invitation sent, but vendor membership could not be created",
+            details: membershipError.message || membershipError.details || "Membership creation failed"
+          },
+          { status: 502 }
+        );
+      }
+    }
+
+    return Response.json({
+      success: true,
+      message: `Invitation sent to ${email}`,
+      email,
+      vendor: vendor.name
+    });
+
+  } catch (error) {
+    return Response.json(
+      {
+        error: "Vendor invitation request failed",
+        details: error.message
+      },
+      { status: 500 }
+    );
+  }
+}
+  
 
 // =========================================
 // VENDOR PRODUCT DETAIL UPDATE
