@@ -1,4 +1,4 @@
-
+  
 import { useEffect, useState } from 'react';
 
 const API_BASE = 'https://multi-brand-platform.rei-12e.workers.dev';
@@ -272,6 +272,10 @@ export default function Admin({ session }) {
                 </div>
 
                 <div className="admin-vendor-details">
+                  <p>
+                    <span>Contact Email</span>
+                    {vendor.contact_email || '—'}
+                  </p>
                   <p>
                     <span>Introduced by</span>
                     {vendor.introduced_by || '—'}
