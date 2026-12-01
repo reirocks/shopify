@@ -3063,6 +3063,8 @@ if (url.pathname === "/api/products-publication") {
         );
       }
 
+      const vendors = await vendorsResponse.json();
+      
       // Retrieve vendor login memberships.
       const membershipsResponse = await fetch(
         `${env.SUPABASE_URL}/rest/v1/brand_memberships?select=brand_id,user_id`,
@@ -3140,6 +3142,17 @@ if (url.pathname === "/api/products-publication") {
         vendors: vendorsWithAccounts
       });
 
+    } catch (error) {
+      return Response.json(
+        {
+          error: "Vendor directory request failed",
+          details: error.message
+        },
+        { status: 500 }
+      );
+    }
+  }
+      
 // =========================================
 // PLATFORM ADMIN SAVE VENDOR
 // =========================================
