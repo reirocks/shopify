@@ -4460,26 +4460,6 @@ if (!scopes.includes("write_publications")) {
         "Product unpublication"
       );
     }
-
-    // Synchronise Shopify changes back to Supabase.
-    const syncResponse = await syncShopifyProducts(true);
-    const syncResult = await syncResponse.json();
-
-    if (!syncResponse.ok) {
-      return Response.json(
-        {
-          error: "Shopify was updated, but Supabase synchronization failed",
-          details: syncResult
-        },
-        { status: 502 }
-      );
-    }
-
-    return Response.json({
-      success: true,
-      message: "Product details updated successfully",
-      sync: syncResult
-    });
     
 
     // Synchronise Shopify changes back to Supabase.
