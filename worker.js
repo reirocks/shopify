@@ -2974,6 +2974,113 @@ if (url.pathname === "/api/products-publication") {
   }
 
 
+  // =========================================
+  // PLATFORM ADMIN VENDOR DIRECTORY
+  // =========================================
+
+  if (url.pathname === "/api/admin/vendors") {
+    if (request.method !== "GET") {
+      return Response.json(
+        { error: "Method not allowed" },
+        { status: 405 }
+      );
+    }
+
+    try {
+      const authHeader = request.headers.get("Authorization");
+
+      if (!authHeader?.startsWith("Bearer ")) {
+        return Response.json(
+          { error: "Authentication required" },
+          { status: 401 }
+        );
+      }
+
+      const accessToken = authHeader.slice(7);
+
+      // Verify the user's Supabase session.
+      const userResponse = await fetch(
+        `${env.SUPABASE_URL}/auth/v1/user`,
+        {
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${accessToken}`
+          }
+        }
+      );
+
+      if (!userResponse.ok) {
+        return Response.json(
+          { error: "Invalid session" },
+          { status: 401 }
+        );
+      }
+
+      const user = await userResponse.json();
+
+      // Verify platform administrator permissions.
+      const adminResponse = await fetch(
+        `${env.SUPABASE_URL}/rest/v1/platform_admins?select=user_id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+        {
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+          }
+        }
+      );
+
+      if (!adminResponse.ok) {
+        return Response.json(
+          { error: "Failed to verify administrator permissions" },
+          { status: 502 }
+        );
+      }
+
+      const adminRecords = await adminResponse.json();
+
+      if (!Array.isArray(adminRecords) || adminRecords.length === 0) {
+        return Response.json(
+          { error: "Platform administrator access required" },
+          { status: 403 }
+        );
+      }
+
+      // Retrieve all vendor records.
+      const vendorsResponse = await fetch(
+        `${env.SUPABASE_URL}/rest/v1/brands?select=id,name,slug,is_active,created_at,introduced_by,subdomain&order=name.asc`,
+        {
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+          }
+        }
+      );
+
+      if (!vendorsResponse.ok) {
+        return Response.json(
+          { error: "Failed to retrieve vendors" },
+          { status: 502 }
+        );
+      }
+
+      const vendors = await vendorsResponse.json();
+
+      return Response.json({
+        success: true,
+        vendors
+      });
+
+    } catch (error) {
+      return Response.json(
+        {
+          error: "Vendor directory request failed",
+          details: error.message
+        },
+        { status: 500 }
+      );
+    }
+  }
+
 
 // =========================================
 // VENDOR PRODUCT DETAIL UPDATE
