@@ -184,9 +184,15 @@ export default function Admin({ session }) {
         `Login created for ${data.vendor}. Email: ${data.email}. Temporary password: ${data.temporaryPassword}`
       );
 
-      window.alert(
-        `Vendor login created!\n\nPortal: ${data.loginUrl}\nEmail: ${data.email}\nTemporary password: ${data.temporaryPassword}\n\nPlease copy and securely share these details with the vendor.`
-      );
+      const credentialsText =
+  `Portal: ${data.loginUrl}\n` +
+  `Email: ${data.email}\n` +
+  `Temporary password: ${data.temporaryPassword}`;
+
+window.prompt(
+  'Vendor login created successfully. Copy the credentials below:',
+  credentialsText
+);
 
     } catch (err) {
       setInviteError(err.message);
