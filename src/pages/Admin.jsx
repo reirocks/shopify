@@ -17,13 +17,9 @@ export default function Admin({ session }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  {inviteMessage && (
-  <p className="admin-success-message">{inviteMessage}</p>
-)}
-
-{inviteError && (
-  <p className="error-message">{inviteError}</p>
-)}
+  const [invitingVendorId, setInvitingVendorId] = useState(null);
+  const [inviteMessage, setInviteMessage] = useState('');
+  const [inviteError, setInviteError] = useState('');
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -178,6 +174,14 @@ export default function Admin({ session }) {
         <p className="error-message">{saveError}</p>
       )}
 
+      {inviteMessage && (
+        <p className="admin-success-message">{inviteMessage}</p>
+      )}
+
+      {inviteError && (
+        <p className="error-message">{inviteError}</p>
+      )}
+      
       {showForm && (
         <form className="admin-vendor-form" onSubmit={saveVendor}>
           <div className="admin-form-header">
