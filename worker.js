@@ -4102,8 +4102,12 @@ if (url.pathname === "/api/products-update") {
     );
 
     if (!scopes.includes("write_products")) {
-      throw new Error("Shopify write_products permission is required");
-    }
+  throw new Error("Shopify write_products permission is required");
+}
+
+if (!scopes.includes("write_publications")) {
+  throw new Error("Shopify write_publications permission is required for automatic publishing");
+}
 
     const shopifyGraphQL = async (query, variables = {}) => {
       const response = await fetch(
@@ -4263,16 +4267,14 @@ if (url.pathname === "/api/products-update") {
       }
 
       return {
-        id: shopifyVariantId,
-        price: String(price),
-        inventoryPolicy: "CONTINUE",
-        barcode: String(variant.barcode ?? "").trim(),
-        compareAtPrice,
-        inventoryItem: {
-          sku: String(variant.sku ?? "").trim()
-        }
-      };
-    });
+  id: shopifyVariantId,
+  price: String(price),
+  inventoryPolicy: "CONTINUE",
+  compareAtPrice,
+  inventoryItem: {
+    sku: String(variant.sku ?? "").trim()
+  }
+};
 
     // Update product details.
     const productMutation = `
@@ -4346,7 +4348,137 @@ if (url.pathname === "/api/products-update") {
       );
     }
 
+    // Automatically publish or unpublish based on product status.
+    const publicationQuery = `
+      query GetOnlineStorePublication {
+        publications(first: 50) {
+          nodes {
+            id
+            name
+          }
+        }
+      }
+    `;
 
+    const publicationData = await shopifyGraphQL(
+      publicationQuery,
+      {}
+    );
+
+    const onlineStore = publicationData.publications.nodes.find(
+      publication =>
+        publication.name.trim().toLowerCase() === "online store"
+    );
+
+    if (!onlineStore) {
+      throw new Error("Shopify Online Store publication was not found");
+    }
+
+    const publicationStatusQuery = `
+      query GetProductPublicationStatus(
+        $id: ID!,
+        $publicationId: ID!
+      ) {
+        product(id: $id) {
+          publishedOnPublication(
+            publicationId: $publicationId
+          )
+        }
+      }
+    `;
+
+    const currentPublicationData = await shopifyGraphQL(
+      publicationStatusQuery,
+      {
+        id: shopifyProductId,
+        publicationId: onlineStore.id
+      }
+    );
+
+    const isCurrentlyPublished =
+      currentPublicationData.product?.publishedOnPublication;
+
+    if (typeof isCurrentlyPublished !== "boolean") {
+      throw new Error("Could not determine current publication status");
+    }
+
+    if (status === "ACTIVE" && !isCurrentlyPublished) {
+      const publishMutation = `
+        mutation PublishProduct(
+          $id: ID!,
+          $input: [PublicationInput!]!
+        ) {
+          publishablePublish(id: $id, input: $input) {
+            userErrors {
+              field
+              message
+            }
+          }
+        }
+      `;
+
+      const publishData = await shopifyGraphQL(
+        publishMutation,
+        {
+          id: shopifyProductId,
+          input: [{ publicationId: onlineStore.id }]
+        }
+      );
+
+      checkUserErrors(
+        publishData.publishablePublish,
+        "Product publication"
+      );
+    }
+
+    if (status === "DRAFT" && isCurrentlyPublished) {
+      const unpublishMutation = `
+        mutation UnpublishProduct(
+          $id: ID!,
+          $input: [PublicationInput!]!
+        ) {
+          publishableUnpublish(id: $id, input: $input) {
+            userErrors {
+              field
+              message
+            }
+          }
+        }
+      `;
+
+      const unpublishData = await shopifyGraphQL(
+        unpublishMutation,
+        {
+          id: shopifyProductId,
+          input: [{ publicationId: onlineStore.id }]
+        }
+      );
+
+      checkUserErrors(
+        unpublishData.publishableUnpublish,
+        "Product unpublication"
+      );
+    }
+
+    // Synchronise Shopify changes back to Supabase.
+    const syncResponse = await syncShopifyProducts(true);
+    const syncResult = await syncResponse.json();
+
+    if (!syncResponse.ok) {
+      return Response.json(
+        {
+          error: "Shopify was updated, but Supabase synchronization failed",
+          details: syncResult
+        },
+        { status: 502 }
+      );
+    }
+
+    return Response.json({
+      success: true,
+      message: "Product details updated successfully",
+      sync: syncResult
+    });
     
 
     // Synchronise Shopify changes back to Supabase.
