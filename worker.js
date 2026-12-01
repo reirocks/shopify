@@ -1998,10 +1998,13 @@ if (!grantedScopes.includes("write_publications")) {
               }
             );
 
-            checkUserErrors(
-              result.publishableUnpublish,
-              "Product unpublication"
-            );
+            if (result.publishableUnpublish?.userErrors?.length) {
+  throw new Error(
+    result.publishableUnpublish.userErrors
+      .map(error => error.message)
+      .join("; ")
+  );
+}
           }
         };
 
@@ -4593,10 +4596,13 @@ if (!scopes.includes("write_publications")) {
         }
       );
 
-      checkUserErrors(
-        unpublishData.publishableUnpublish,
-        "Product unpublication"
-      );
+      if (result.publishableUnpublish?.userErrors?.length) {
+  throw new Error(
+    result.publishableUnpublish.userErrors
+      .map(error => error.message)
+      .join("; ")
+  );
+}
     }
     
 
