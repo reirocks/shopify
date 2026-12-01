@@ -2974,15 +2974,6 @@ if (url.pathname === "/api/products-publication") {
   }
 
 
-  // =========================================
-  // PLATFORM ADMIN AUTHENTICATION
-  // =========================================
-
-  if (url.pathname === "/api/admin/me") {
-    // Your existing admin authentication code
-    // Keep all of this unchanged
-  }
-    
 
 // =========================================
 // VENDOR PRODUCT DETAIL UPDATE
