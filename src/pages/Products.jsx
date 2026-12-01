@@ -1676,45 +1676,7 @@ async function importProductsToShopify() {
               </p>
             </div>
 
-            {/* ONLINE STORE PUBLICATION CONTROLS */}
 
-            <div className="publication-panel">
-              <p className="eyebrow">ONLINE STORE</p>
-              <h3>Store publication</h3>
-
-              {publicationLoading ? (
-                <p>Checking publication status...</p>
-              ) : publicationStatus === null ? (
-                <p>Publication status unavailable.</p>
-              ) : (
-                <>
-                  <p>
-                    Status:{' '}
-                    <strong>
-                      {publicationStatus
-                        ? 'Published'
-                        : 'Not published'}
-                    </strong>
-                  </p>
-
-                  {String(product.status).toUpperCase() !== 'ACTIVE' &&
-                    !publicationStatus && (
-                      <p>
-                        This product must be Active before it can be
-                        published. Change its status in Shopify first.
-                      </p>
-                    )}
-
-             
-                </>
-              )}
-
-              {publicationError && (
-                <p className="error-message">
-                  {publicationError}
-                </p>
-              )}
-            </div>
           </div>
 
 {!isEditingProduct && (
