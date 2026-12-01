@@ -7,6 +7,7 @@ const EMPTY_FORM = {
   name: '',
   slug: '',
   introduced_by: '',
+  contact_email: '',
   subdomain: '',
   is_active: true
 };
@@ -69,6 +70,7 @@ export default function Admin({ session }) {
     setForm({
       name: vendor.name || '',
       slug: vendor.slug || '',
+      contact_email: vendor.contact_email || '',
       introduced_by: vendor.introduced_by || '',
       subdomain: vendor.subdomain || '',
       is_active: vendor.is_active
@@ -198,6 +200,15 @@ export default function Admin({ session }) {
               required
             />
           </label>
+          <label>
+  Primary Contact Email
+  <input
+    type="email"
+    value={form.contact_email}
+    onChange={event => updateField('contact_email', event.target.value)}
+    placeholder="vendor@example.com"
+  />
+</label>
 
           <label>
             Introduced By
