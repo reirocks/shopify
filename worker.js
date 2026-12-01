@@ -3567,6 +3567,184 @@ if (url.pathname === "/api/admin/vendors-create-login") {
   }
 }
 
+// =========================================
+// PLATFORM ADMIN RESET VENDOR PASSWORD
+// =========================================
+
+if (url.pathname === "/api/admin/vendors-reset-password") {
+  if (request.method !== "POST") {
+    return Response.json(
+      { error: "Method not allowed" },
+      { status: 405 }
+    );
+  }
+
+  try {
+    const authHeader = request.headers.get("Authorization");
+
+    if (!authHeader?.startsWith("Bearer ")) {
+      return Response.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
+    const accessToken = authHeader.slice(7);
+
+    // Verify administrator session.
+    const userResponse = await fetch(
+      `${env.SUPABASE_URL}/auth/v1/user`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${accessToken}`
+        }
+      }
+    );
+
+    if (!userResponse.ok) {
+      return Response.json(
+        { error: "Invalid session" },
+        { status: 401 }
+      );
+    }
+
+    const user = await userResponse.json();
+
+    // Verify platform administrator permissions.
+    const adminResponse = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/platform_admins?select=user_id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    if (!adminResponse.ok) {
+      return Response.json(
+        { error: "Failed to verify administrator permissions" },
+        { status: 502 }
+      );
+    }
+
+    const adminRecords = await adminResponse.json();
+
+    if (!Array.isArray(adminRecords) || adminRecords.length === 0) {
+      return Response.json(
+        { error: "Platform administrator access required" },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json();
+    const vendorId = body.vendorId;
+
+    if (
+      typeof vendorId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(vendorId)
+    ) {
+      return Response.json(
+        { error: "A valid vendor ID is required" },
+        { status: 400 }
+      );
+    }
+
+    // Find the vendor membership and existing account.
+    const membershipResponse = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/brand_memberships?select=user_id,brand_id&brand_id=eq.${encodeURIComponent(vendorId)}&limit=2`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+
+    if (!membershipResponse.ok) {
+      return Response.json(
+        { error: "Failed to retrieve vendor membership" },
+        { status: 502 }
+      );
+    }
+
+    const memberships = await membershipResponse.json();
+
+    if (!Array.isArray(memberships) || memberships.length !== 1) {
+      return Response.json(
+        {
+          error: memberships.length === 0
+            ? "No login account is assigned to this vendor"
+            : "Multiple accounts are assigned to this vendor. Password reset stopped for safety."
+        },
+        { status: 409 }
+      );
+    }
+
+    const vendorUserId = memberships[0].user_id;
+
+    // Generate a new secure temporary password.
+    const passwordChars =
+      "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+
+    const randomBytes = crypto.getRandomValues(new Uint8Array(24));
+
+    const temporaryPassword = Array.from(
+      randomBytes,
+      byte => passwordChars[byte % passwordChars.length]
+    ).join("");
+
+    // Update the existing account and require a password change.
+    const updateResponse = await fetch(
+      `${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(vendorUserId)}`,
+      {
+        method: "PUT",
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          password: temporaryPassword,
+          app_metadata: {
+            must_change_password: true
+          }
+        })
+      }
+    );
+
+    const updatedUser = await updateResponse.json();
+
+    if (!updateResponse.ok) {
+      return Response.json(
+        {
+          error: "Could not reset vendor password",
+          details: updatedUser.message || updatedUser.msg || "Password update failed"
+        },
+        { status: 502 }
+      );
+    }
+
+    return Response.json({
+      success: true,
+      message: "Temporary password reset successfully.",
+      email: updatedUser.email,
+      loginUrl: "https://multi-brand-platform.rei-12e.workers.dev/",
+      temporaryPassword
+    });
+
+  } catch (error) {
+    return Response.json(
+      {
+        error: "Vendor password reset failed",
+        details: error.message
+      },
+      { status: 500 }
+    );
+  }
+}
+
 
 // =========================================
 // VENDOR PRODUCT DETAIL UPDATE
