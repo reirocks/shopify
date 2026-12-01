@@ -3268,11 +3268,12 @@ if (url.pathname === "/api/admin/vendors-save") {
 }
 
   
+
 // =========================================
-// PLATFORM ADMIN INVITE VENDOR
+// PLATFORM ADMIN CREATE VENDOR LOGIN
 // =========================================
 
-if (url.pathname === "/api/admin/vendors-invite") {
+if (url.pathname === "/api/admin/vendors-create-login") {
   if (request.method !== "POST") {
     return Response.json(
       { error: "Method not allowed" },
@@ -3292,7 +3293,7 @@ if (url.pathname === "/api/admin/vendors-invite") {
 
     const accessToken = authHeader.slice(7);
 
-    // Verify the user's Supabase session.
+    // Verify the administrator's Supabase session.
     const userResponse = await fetch(
       `${env.SUPABASE_URL}/auth/v1/user`,
       {
@@ -3352,7 +3353,7 @@ if (url.pathname === "/api/admin/vendors-invite") {
       );
     }
 
-    // Retrieve the vendor and its saved contact email.
+    // Retrieve vendor information.
     const vendorResponse = await fetch(
       `${env.SUPABASE_URL}/rest/v1/brands?select=id,name,contact_email&id=eq.${encodeURIComponent(vendorId)}&limit=1`,
       {
@@ -3382,145 +3383,133 @@ if (url.pathname === "/api/admin/vendors-invite") {
     const vendor = vendorRecords[0];
     const email = vendor.contact_email?.trim().toLowerCase();
 
-    if (!email) {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return Response.json(
-        { error: "Please add a contact email to this vendor first" },
+        { error: "Please add a valid contact email to this vendor first" },
         { status: 400 }
       );
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return Response.json(
-        { error: "The vendor contact email is invalid" },
-        { status: 400 }
-      );
-    }
+    // Generate a cryptographically random temporary password.
+    const passwordChars =
+      "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
 
-    // Send the Supabase invitation.
-    const inviteUrl = new URL(
-      `${env.SUPABASE_URL}/auth/v1/invite`
-    );
+    const randomBytes = crypto.getRandomValues(new Uint8Array(24));
 
-    inviteUrl.searchParams.set(
-      "redirect_to",
-      "https://multi-brand-platform.rei-12e.workers.dev/?welcome=1"
-    );
+    const temporaryPassword = Array.from(
+      randomBytes,
+      byte => passwordChars[byte % passwordChars.length]
+    ).join("");
 
-    const inviteResponse = await fetch(inviteUrl.toString(), {
-      method: "POST",
-      headers: {
-        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        email,
-        data: {
-          brand_id: vendor.id,
-          brand_name: vendor.name,
-          role: "vendor"
-        }
-      })
-    });
-
-    const invitedUser = await inviteResponse.json();
-
-    if (!inviteResponse.ok) {
-      const inviteError =
-        invitedUser.msg ||
-        invitedUser.message ||
-        invitedUser.error_description ||
-        "Invitation could not be sent";
-
-      return Response.json(
-        {
-          error: inviteError,
-          details: inviteError
-        },
-        { status: 400 }
-      );
-    }
-
-    if (!invitedUser.id) {
-      return Response.json(
-        { error: "Invitation was sent but no user ID was returned" },
-        { status: 502 }
-      );
-    }
-
-    // Check whether this user already has membership in this vendor.
-    const membershipCheck = await fetch(
-      `${env.SUPABASE_URL}/rest/v1/brand_memberships?select=id&user_id=eq.${encodeURIComponent(invitedUser.id)}&brand_id=eq.${encodeURIComponent(vendor.id)}&limit=1`,
+    // Create the Supabase account.
+    const createUserResponse = await fetch(
+      `${env.SUPABASE_URL}/auth/v1/admin/users`,
       {
+        method: "POST",
         headers: {
           apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
-        }
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          email,
+          password: temporaryPassword,
+          email_confirm: true,
+          user_metadata: {
+            brand_id: vendor.id,
+            brand_name: vendor.name,
+            role: "vendor"
+          },
+          app_metadata: {
+            must_change_password: true
+          }
+        })
       }
     );
 
-    if (!membershipCheck.ok) {
+    const createdUser = await createUserResponse.json();
+
+    if (!createUserResponse.ok || !createdUser.id) {
+      const createError =
+        createdUser.msg ||
+        createdUser.message ||
+        createdUser.error_description ||
+        "Could not create vendor account";
+
       return Response.json(
         {
-          error: "Invitation sent, but vendor membership could not be checked"
+          error: createError
         },
-        { status: 502 }
+        { status: 400 }
       );
     }
 
-    const existingMemberships = await membershipCheck.json();
+    // Assign the new account to the vendor.
+    const membershipResponse = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/brand_memberships`,
+      {
+        method: "POST",
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          "Content-Type": "application/json",
+          Prefer: "return=representation"
+        },
+        body: JSON.stringify({
+          user_id: createdUser.id,
+          brand_id: vendor.id,
+          role: "vendor"
+        })
+      }
+    );
 
-    if (!Array.isArray(existingMemberships) || existingMemberships.length === 0) {
-      // Assign the invited user to this vendor.
-      const membershipResponse = await fetch(
-        `${env.SUPABASE_URL}/rest/v1/brand_memberships`,
+    if (!membershipResponse.ok) {
+      const membershipError = await membershipResponse.json();
+
+      // Remove the newly created account if membership assignment fails.
+      await fetch(
+        `${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(createdUser.id)}`,
         {
-          method: "POST",
+          method: "DELETE",
           headers: {
             apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-            "Content-Type": "application/json",
-            Prefer: "return=representation"
-          },
-          body: JSON.stringify({
-            user_id: invitedUser.id,
-            brand_id: vendor.id,
-            role: "vendor"
-          })
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+          }
         }
       );
 
-      if (!membershipResponse.ok) {
-        const membershipError = await membershipResponse.json();
-
-        return Response.json(
-          {
-            error: "Invitation sent, but vendor membership could not be created",
-            details: membershipError.message || membershipError.details || "Membership creation failed"
-          },
-          { status: 502 }
-        );
-      }
+      return Response.json(
+        {
+          error: "Vendor account was created but membership assignment failed. The new account was rolled back.",
+          details:
+            membershipError.message ||
+            membershipError.details ||
+            "Membership creation failed"
+        },
+        { status: 502 }
+      );
     }
 
     return Response.json({
       success: true,
-      message: `Invitation sent to ${email}`,
+      message: "Vendor login created successfully.",
+      vendor: vendor.name,
       email,
-      vendor: vendor.name
+      loginUrl: "https://multi-brand-platform.rei-12e.workers.dev/",
+      temporaryPassword
     });
 
   } catch (error) {
     return Response.json(
       {
-        error: "Vendor invitation request failed",
+        error: "Vendor account creation failed",
         details: error.message
       },
       { status: 500 }
     );
   }
 }
-  
+
 
 // =========================================
 // VENDOR PRODUCT DETAIL UPDATE
