@@ -18,6 +18,7 @@ export default function Admin({ session }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [invitingVendorId, setInvitingVendorId] = useState(null);
+  const [resettingVendorId, setResettingVendorId] = useState(null);
   const [inviteMessage, setInviteMessage] = useState('');
   const [inviteError, setInviteError] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -200,7 +201,56 @@ window.prompt(
       setInvitingVendorId(null);
     }
   }
+  async function resetVendorPassword(vendor) {
+    const confirmed = window.confirm(
+      `Reset the temporary password for ${vendor.name} (${vendor.contact_email})?`
+    );
 
+    if (!confirmed) return;
+
+    setResettingVendorId(vendor.id);
+    setInviteMessage('');
+    setInviteError('');
+
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/admin/vendors-reset-password`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            vendorId: vendor.id
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to reset vendor password');
+      }
+
+      const credentialsText =
+        `Portal: ${data.loginUrl}\n` +
+        `Email: ${data.email}\n` +
+        `Temporary password: ${data.temporaryPassword}`;
+
+      window.prompt(
+        'Temporary password reset successfully. Copy the credentials below:',
+        credentialsText
+      );
+
+      setInviteMessage(`Temporary password reset for ${vendor.name}.`);
+
+    } catch (err) {
+      setInviteError(err.message);
+    } finally {
+      setResettingVendorId(null);
+    }
+  }
 
   return (
     <div className="admin-page">
@@ -378,6 +428,16 @@ window.prompt(
                       ? 'Creating...'
                       : 'Create Vendor Login'}
                   </button>
+                  <button
+  type="button"
+  className="admin-edit-button"
+  onClick={() => resetVendorPassword(vendor)}
+  disabled={resettingVendorId !== null || invitingVendorId !== null}
+>
+  {resettingVendorId === vendor.id
+    ? 'Resetting...'
+    : 'Reset Temporary Password'}
+</button>
                 </div>
               </div>
             ))
@@ -387,3 +447,5 @@ window.prompt(
     </div>
   );
 }
+
+
