@@ -141,15 +141,16 @@ export default function Admin({ session }) {
     }
   }
 
-  async function inviteVendor(vendor) {
+
+  async function createVendorLogin(vendor) {
     if (!vendor.contact_email) {
-      setInviteError('Please add a contact email before sending an invitation.');
+      setInviteError('Please add a contact email first.');
       setInviteMessage('');
       return;
     }
 
     const confirmed = window.confirm(
-      `Send a vendor invitation to ${vendor.contact_email}?`
+      `Create a login account for ${vendor.contact_email}?`
     );
 
     if (!confirmed) return;
@@ -160,7 +161,7 @@ export default function Admin({ session }) {
 
     try {
       const response = await fetch(
-        `${API_BASE}/api/admin/vendors-invite`,
+        `${API_BASE}/api/admin/vendors-create-login`,
         {
           method: 'POST',
           headers: {
@@ -176,17 +177,25 @@ export default function Admin({ session }) {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to send invitation');
+        throw new Error(data.error || 'Failed to create vendor login');
       }
 
-      setInviteMessage(data.message || 'Invitation sent successfully.');
+      setInviteMessage(
+        `Login created for ${data.vendor}. Email: ${data.email}. Temporary password: ${data.temporaryPassword}`
+      );
+
+      window.alert(
+        `Vendor login created!\n\nPortal: ${data.loginUrl}\nEmail: ${data.email}\nTemporary password: ${data.temporaryPassword}\n\nPlease copy and securely share these details with the vendor.`
+      );
+
     } catch (err) {
       setInviteError(err.message);
     } finally {
       setInvitingVendorId(null);
     }
   }
-  
+
+
   return (
     <div className="admin-page">
       <div className="admin-page-header">
@@ -356,12 +365,12 @@ export default function Admin({ session }) {
                   <button
                     type="button"
                     className="admin-edit-button"
-                    onClick={() => inviteVendor(vendor)}
+                    onClick={() => createVendorLogin(vendor)}
                     disabled={!vendor.contact_email || invitingVendorId !== null}
                   >
                     {invitingVendorId === vendor.id
-                      ? 'Sending...'
-                      : 'Invite Vendor'}
+                      ? 'Creating...'
+                      : 'Create Vendor Login'}
                   </button>
                 </div>
               </div>
