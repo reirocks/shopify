@@ -3747,6 +3747,124 @@ if (url.pathname === "/api/admin/vendors-reset-password") {
 
 
 // =========================================
+// VENDOR COMPLETE INITIAL PASSWORD SETUP
+// =========================================
+
+if (url.pathname === "/api/account/complete-password-setup") {
+  if (request.method !== "POST") {
+    return Response.json(
+      { error: "Method not allowed" },
+      { status: 405 }
+    );
+  }
+
+  try {
+    const authHeader = request.headers.get("Authorization");
+
+    if (!authHeader?.startsWith("Bearer ")) {
+      return Response.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
+    const accessToken = authHeader.slice(7);
+
+    // Verify the currently signed-in user.
+    const userResponse = await fetch(
+      `${env.SUPABASE_URL}/auth/v1/user`,
+      {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${accessToken}`
+        }
+      }
+    );
+
+    if (!userResponse.ok) {
+      return Response.json(
+        { error: "Invalid session" },
+        { status: 401 }
+      );
+    }
+
+    const user = await userResponse.json();
+
+    // Only accounts requiring initial password setup may use this endpoint.
+    if (user.app_metadata?.must_change_password !== true) {
+      return Response.json(
+        { error: "No password change is currently required" },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json();
+    const newPassword = body.newPassword;
+
+    if (
+      typeof newPassword !== "string" ||
+      newPassword.length < 12 ||
+      newPassword.length > 128
+    ) {
+      return Response.json(
+        { error: "Password must be between 12 and 128 characters" },
+        { status: 400 }
+      );
+    }
+
+    // Update the password and clear the mandatory-change flag.
+    const updateResponse = await fetch(
+      `${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(user.id)}`,
+      {
+        method: "PUT",
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          password: newPassword,
+          app_metadata: {
+            ...(user.app_metadata || {}),
+            must_change_password: false
+          }
+        })
+      }
+    );
+
+    const updatedUser = await updateResponse.json();
+
+    if (!updateResponse.ok) {
+      return Response.json(
+        {
+          error: "Could not update password",
+          details:
+            updatedUser.message ||
+            updatedUser.msg ||
+            "Password update failed"
+        },
+        { status: 502 }
+      );
+    }
+
+    return Response.json({
+      success: true,
+      message: "Password updated successfully."
+    });
+
+  } catch (error) {
+    return Response.json(
+      {
+        error: "Password setup failed",
+        details: error.message
+      },
+      { status: 500 }
+    );
+  }
+}
+
+    
+// =========================================
 // VENDOR PRODUCT DETAIL UPDATE
 // =========================================
 
