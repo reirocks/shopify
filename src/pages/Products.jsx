@@ -1118,6 +1118,51 @@ const payloadProducts = buildShopifyImportPayload();
 
     setImportValidation(result);
 
+const validationResults = result.results || [];
+
+const productCreateCount = validationResults.filter(
+  (product) => product.action === 'New product'
+).length;
+
+const productUpdateCount = validationResults.filter(
+  (product) => product.action === 'Update product'
+).length;
+
+const variantCreateCount = validationResults.reduce(
+  (total, product) =>
+    total + (product.variants || []).filter(
+      (variant) => variant.action === 'New variant'
+    ).length,
+  0
+);
+
+const variantUpdateCount = validationResults.reduce(
+  (total, product) =>
+    total + (product.variants || []).filter(
+      (variant) => variant.action === 'Update variant'
+    ).length,
+  0
+);
+
+const errorCount = validationResults.reduce(
+  (total, product) =>
+    total +
+    (product.action === 'Error' || product.action === 'Blocked' ? 1 : 0) +
+    (product.variants || []).filter(
+      (variant) => variant.action === 'Error'
+    ).length,
+  0
+);
+
+setImportPreview((previous) => ({
+  ...previous,
+  productCreateCount,
+  productUpdateCount,
+  variantCreateCount,
+  variantUpdateCount,
+  errorCount,
+}));
+
   } catch (error) {
     setValidationError(
       error.message || 'Unable to validate this import with Shopify.'
