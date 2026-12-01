@@ -3490,6 +3490,63 @@ if (url.pathname === "/api/admin/vendors-create-login") {
       );
     }
 
+    // Create the vendor's profile.
+    const profileResponse = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/profiles`,
+      {
+        method: "POST",
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          "Content-Type": "application/json",
+          Prefer: "return=representation"
+        },
+        body: JSON.stringify({
+          id: createdUser.id,
+          platform_role: "vendor"
+        })
+      }
+    );
+
+    if (!profileResponse.ok) {
+      const profileError = await profileResponse.json();
+
+      // Remove the membership and authentication account if profile creation fails.
+      await fetch(
+        `${env.SUPABASE_URL}/rest/v1/brand_memberships?user_id=eq.${encodeURIComponent(createdUser.id)}`,
+        {
+          method: "DELETE",
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+          }
+        }
+      );
+
+      await fetch(
+        `${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(createdUser.id)}`,
+        {
+          method: "DELETE",
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+          }
+        }
+      );
+
+      return Response.json(
+        {
+          error: "Vendor profile creation failed. The new account and membership were rolled back.",
+          details:
+            profileError.message ||
+            profileError.details ||
+            "Profile creation failed"
+        },
+        { status: 502 }
+      );
+    }
+
+    
     return Response.json({
       success: true,
       message: "Vendor login created successfully.",
