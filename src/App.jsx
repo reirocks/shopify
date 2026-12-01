@@ -10,6 +10,7 @@ import Fulfillment from './pages/Fulfillment';
 import Account from './pages/Account';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
+import Admin from './pages/Admin';
 
 function App() {
   const NAVIGATION_STORAGE_KEY = 'vendorPortalNavigation';
@@ -444,19 +445,14 @@ case 'Dashboard':
 case 'Admin':
   if (!isPlatformAdmin) {
     return (
-      <div className="page-content">
+      <div>
         <h1>Access denied</h1>
         <p>You do not have platform administrator permissions.</p>
       </div>
     );
   }
 
-  return (
-    <div>
-      <h1>Platform Administration</h1>
-      <p>Manage platform vendors and settings.</p>
-    </div>
-  );
+  return <Admin session={session} />;
       // =========================================
       // PRODUCTS
       // =========================================
