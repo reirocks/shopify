@@ -3063,24 +3063,82 @@ if (url.pathname === "/api/products-publication") {
         );
       }
 
-      const vendors = await vendorsResponse.json();
+      // Retrieve vendor login memberships.
+      const membershipsResponse = await fetch(
+        `${env.SUPABASE_URL}/rest/v1/brand_memberships?select=brand_id,user_id`,
+        {
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+          }
+        }
+      );
+
+      if (!membershipsResponse.ok) {
+        return Response.json(
+          { error: "Failed to retrieve vendor login memberships" },
+          { status: 502 }
+        );
+      }
+
+      const memberships = await membershipsResponse.json();
+
+      // Retrieve Supabase Auth users so we can match membership IDs to emails.
+      const authUsersResponse = await fetch(
+        `${env.SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1000`,
+        {
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+          }
+        }
+      );
+
+      if (!authUsersResponse.ok) {
+        return Response.json(
+          { error: "Failed to retrieve vendor login accounts" },
+          { status: 502 }
+        );
+      }
+
+      const authUsersData = await authUsersResponse.json();
+      const authUsers = authUsersData.users || [];
+
+      // Attach login-account information to each vendor.
+      const vendorsWithAccounts = vendors.map(vendor => {
+        const vendorMemberships = memberships.filter(
+          membership => membership.brand_id === vendor.id
+        );
+
+        const vendorUsers = vendorMemberships
+          .map(membership =>
+            authUsers.find(user => user.id === membership.user_id)
+          )
+          .filter(Boolean);
+
+        let loginAccountStatus = 'not_created';
+
+        if (vendorMemberships.length > 0 && vendorUsers.length === 0) {
+          loginAccountStatus = 'needs_attention';
+        } else if (vendorUsers.length > 1) {
+          loginAccountStatus = 'multiple';
+        } else if (vendorUsers.length === 1) {
+          loginAccountStatus = 'created';
+        }
+
+        return {
+          ...vendor,
+          login_account_status: loginAccountStatus,
+          login_account_count: vendorUsers.length,
+          login_membership_exists: vendorMemberships.length > 0,
+          login_email: vendorUsers[0]?.email || null
+        };
+      });
 
       return Response.json({
         success: true,
-        vendors
+        vendors: vendorsWithAccounts
       });
-
-    } catch (error) {
-      return Response.json(
-        {
-          error: "Vendor directory request failed",
-          details: error.message
-        },
-        { status: 500 }
-      );
-    }
-  }
-
 
 // =========================================
 // PLATFORM ADMIN SAVE VENDOR
