@@ -4266,15 +4266,16 @@ if (!scopes.includes("write_publications")) {
         throw new Error("Compare-at price must be a valid non-negative number");
       }
 
-      return {
-  id: shopifyVariantId,
-  price: String(price),
-  inventoryPolicy: "CONTINUE",
-  compareAtPrice,
-  inventoryItem: {
-    sku: String(variant.sku ?? "").trim()
-  }
-};
+            return {
+        id: shopifyVariantId,
+        price: String(price),
+        inventoryPolicy: "CONTINUE",
+        compareAtPrice,
+        inventoryItem: {
+          sku: String(variant.sku ?? "").trim()
+        }
+      };
+    });
 
     // Update product details.
     const productMutation = `
