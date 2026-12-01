@@ -3047,7 +3047,7 @@ if (url.pathname === "/api/products-publication") {
 
       // Retrieve all vendor records.
       const vendorsResponse = await fetch(
-        `${env.SUPABASE_URL}/rest/v1/brands?select=id,name,slug,is_active,created_at,introduced_by,subdomain&order=name.asc`,
+        `${env.SUPABASE_URL}/rest/v1/brands?select=id,name,slug,contact_email,is_active,created_at,introduced_by,subdomain&order=name.asc`,
         {
           headers: {
             apikey: env.SUPABASE_SERVICE_ROLE_KEY,
