@@ -621,65 +621,8 @@ const [isTestingAuth, setIsTestingAuth] = useState(false);
     };
   }, [selectedProduct?.handle, session?.access_token, currentBrandId]);
 
-  // =========================================
-  // ONLINE STORE - PUBLISH / UNPUBLISH
-  // =========================================
 
-  async function updateProductPublication() {
-    if (!selectedProduct?.handle || publicationStatus === null) return;
-
-    const action = publicationStatus ? 'unpublish' : 'publish';
-
-    const confirmed = window.confirm(
-      action === 'publish'
-        ? `Publish "${selectedProduct.title}" to the Online Store?`
-        : `Remove "${selectedProduct.title}" from the Online Store?`
-    );
-
-    if (!confirmed) return;
-
-    setPublicationActionLoading(true);
-    setPublicationError('');
-
-    try {
-      const response = await fetch(
-        'https://multi-brand-platform.rei-12e.workers.dev/api/products-publication',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.access_token}`,
-          },
-          body: JSON.stringify({
-            brandId: currentBrandId,
-            handle: selectedProduct.handle,
-            action,
-          }),
-        }
-      );
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message ||
-          result.error ||
-          'Publication update failed'
-        );
-      }
-
-      setPublicationStatus(result.published);
-
-    } catch (error) {
-      setPublicationError(
-        error.message || 'Publication update failed'
-      );
-    } finally {
-      setPublicationActionLoading(false);
-    }
-  }
-
-  // =========================================
+// =========================================
 // PRODUCT IMAGE MANAGEMENT
 // =========================================
 
