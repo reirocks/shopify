@@ -1418,7 +1418,7 @@ async function importProductsToShopify() {
 
     <div className="product-editor-variants">
       <h3>Variant details</h3>
-      <p>Option combinations are read-only. Edit SKU, barcode and prices below.</p>
+      <p>Option combinations are read-only. Edit SKU and prices below.</p>
 
       {productEditForm.variants.map((variant, index) => (
         <div className="create-variant-row" key={variant.shopify_variant_id}>
@@ -1450,24 +1450,6 @@ async function importProductsToShopify() {
                     variants: previous.variants.map((item, itemIndex) =>
                       itemIndex === index
                         ? { ...item, sku: event.target.value }
-                        : item
-                    ),
-                  }))
-                }
-              />
-            </label>
-
-            <label>
-              Barcode
-              <input
-                type="text"
-                value={variant.barcode}
-                onChange={(event) =>
-                  setProductEditForm((previous) => ({
-                    ...previous,
-                    variants: previous.variants.map((item, itemIndex) =>
-                      itemIndex === index
-                        ? { ...item, barcode: event.target.value }
                         : item
                     ),
                   }))
@@ -2011,18 +1993,6 @@ if (showCreateForm) {
                   value={variant.sku}
                   onChange={(event) =>
                     updateCreateVariant(index, 'sku', event.target.value)
-                  }
-                  placeholder="Optional"
-                />
-              </label>
-
-              <label>
-                Barcode
-                <input
-                  type="text"
-                  value={variant.barcode}
-                  onChange={(event) =>
-                    updateCreateVariant(index, 'barcode', event.target.value)
                   }
                   placeholder="Optional"
                 />
