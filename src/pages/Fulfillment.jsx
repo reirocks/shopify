@@ -153,6 +153,14 @@ export default function Fulfillment({
     setSavingOrderId(null);
   }
 
+const awaitingShipment = orders.filter(
+  (order) => order.vendor_status !== 'shipped'
+);
+
+const shippedOrders = orders.filter(
+  (order) => order.vendor_status === 'shipped'
+);
+  
 const filteredOrders = orders.filter((order) => {
   if (statusFilter === 'awaiting') {
     return order.vendor_status !== 'shipped';
