@@ -310,7 +310,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 145px;
+  min-height: 100px;
   padding: 23px;
   background: #fff;
   border: 1px solid #e8e8e8;
@@ -471,7 +471,7 @@ button {
   }
 
   .dashboard-card {
-    min-height: 115px;
+    min-height: 100px;
   }
 
   .welcome-panel,
@@ -1053,7 +1053,7 @@ button {
 }
 
 .import-summary-grid .dashboard-card {
-  min-height: 110px;
+  min-height: 100px;
   padding: 18px;
 }
 
@@ -1471,7 +1471,7 @@ select option {
 }
 
 .dashboard-card {
-  min-height: 125px;
+  min-height: 100px;
   padding: 19px;
   gap: 9px;
 }
@@ -1622,7 +1622,7 @@ select option {
 }
 
 .dashboard-card {
-  min-height: 125px;
+  min-height: 100px;
   padding: 19px;
   gap: 9px;
 }
