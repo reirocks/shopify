@@ -208,6 +208,7 @@ const filteredOrders = orders.filter((order) => {
           </p>
         </div>
       ) : (
+        <>
         <div className="fulfillment-filters">
   <button
     type="button"
@@ -424,6 +425,7 @@ const filteredOrders = orders.filter((order) => {
             );
           })}
         </div>
+            </>
       )}
     </section>
   );
