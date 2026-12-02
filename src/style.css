@@ -1737,3 +1737,80 @@ select option {
     padding: 15px;
   }
 }
+
+/* =========================================
+   GLOBAL BUTTON & INPUT REFINEMENT
+========================================= */
+
+/* Standard button sizing */
+.import-primary-button,
+.import-secondary-button,
+.logout-button {
+  min-height: 38px;
+  padding: 0 15px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+/* Product detail actions */
+.product-detail-actions {
+  gap: 9px;
+}
+
+/* Product creation actions */
+.create-product-actions {
+  gap: 8px;
+}
+
+/* Header action buttons */
+.product-header-actions {
+  gap: 8px;
+}
+
+/* Consistent form control sizing */
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  box-sizing: border-box;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+/* Standard input sizing */
+.product-search,
+.product-filter,
+.import-form-grid input,
+.product-image-url-input input {
+  min-height: 40px;
+  padding: 9px 12px;
+}
+
+/* Text areas */
+.create-product-full-field textarea {
+  min-height: 100px;
+  padding: 10px 12px;
+  line-height: 1.5;
+}
+
+/* Consistent focus appearance */
+input:focus,
+textarea:focus {
+  outline: none;
+  border-color: #888;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.04);
+}
+
+/* Mobile controls */
+@media (max-width: 600px) {
+  .import-primary-button,
+  .import-secondary-button,
+  .logout-button {
+    min-height: 42px;
+  }
+
+  .product-detail-actions {
+    flex-wrap: wrap;
+  }
+}
