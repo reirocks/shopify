@@ -13,6 +13,7 @@ export default function Fulfillment({
   const [savingOrderId, setSavingOrderId] = useState(null);
   const [saveErrors, setSaveErrors] = useState({});
   const [saveMessages, setSaveMessages] = useState({});
+  const [statusFilter, setStatusFilter] = useState('all');
 
   function getItemCount(order) {
     return (order.items || []).reduce(
@@ -152,13 +153,17 @@ export default function Fulfillment({
     setSavingOrderId(null);
   }
 
-  const awaitingShipment = orders.filter(
-    (order) => order.vendor_status !== 'shipped'
-  );
+const filteredOrders = orders.filter((order) => {
+  if (statusFilter === 'awaiting') {
+    return order.vendor_status !== 'shipped';
+  }
 
-  const shippedOrders = orders.filter(
-    (order) => order.vendor_status === 'shipped'
-  );
+  if (statusFilter === 'shipped') {
+    return order.vendor_status === 'shipped';
+  }
+
+  return true;
+});
 
   return (
     <section className="fulfillment-page">
@@ -203,8 +208,40 @@ export default function Fulfillment({
           </p>
         </div>
       ) : (
-        <div className="fulfillment-order-list">
-          {orders.map((order) => {
+        <div className="fulfillment-filters">
+  <button
+    type="button"
+    className={statusFilter === 'all' ? 'active' : ''}
+    onClick={() => setStatusFilter('all')}
+  >
+    All <span>{orders.length}</span>
+  </button>
+
+  <button
+    type="button"
+    className={statusFilter === 'awaiting' ? 'active' : ''}
+    onClick={() => setStatusFilter('awaiting')}
+  >
+    Awaiting shipment <span>{awaitingShipment.length}</span>
+  </button>
+
+  <button
+    type="button"
+    className={statusFilter === 'shipped' ? 'active' : ''}
+    onClick={() => setStatusFilter('shipped')}
+  >
+    Shipped <span>{shippedOrders.length}</span>
+  </button>
+</div>
+
+<div className="fulfillment-order-list">
+  {filteredOrders.length === 0 && (
+    <div className="empty-state">
+      No orders in this category.
+    </div>
+  )}
+
+  {filteredOrders.map((order) => {
             const draft = drafts[order.id] || getInitialDraft(order);
             const addressLines = getShippingAddress(
               order.shipping_address
