@@ -9,6 +9,7 @@ export default function Orders({
   formatPrice,
 }) {
   const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
 
   const selectedOrder = orders.find(
     (order) => order.id === selectedOrderId
@@ -67,6 +68,29 @@ export default function Orders({
     return status.replace(/_/g, ' ');
   }
 
+const newOrders = orders.filter((order) =>
+  ['new', 'pending', 'unfulfilled'].includes(
+    (order.vendor_status || 'new').toLowerCase()
+  )
+);
+
+const processingOrders = orders.filter(
+  (order) => order.vendor_status === 'processing'
+);
+
+const shippedOrders = orders.filter(
+  (order) => order.vendor_status === 'shipped'
+);
+
+const filteredOrders =
+  statusFilter === 'new'
+    ? newOrders
+    : statusFilter === 'processing'
+      ? processingOrders
+      : statusFilter === 'shipped'
+        ? shippedOrders
+        : orders;
+  
   return (
     <section className="orders-page">
       <div className="page-heading">
@@ -124,6 +148,39 @@ export default function Orders({
         </div>
       ) : (
         <>
+         <div className="orders-filters">
+  <button
+    type="button"
+    className={statusFilter === 'all' ? 'active' : ''}
+    onClick={() => setStatusFilter('all')}
+  >
+    All orders <span>{orders.length}</span>
+  </button>
+
+  <button
+    type="button"
+    className={statusFilter === 'new' ? 'active' : ''}
+    onClick={() => setStatusFilter('new')}
+  >
+    New <span>{newOrders.length}</span>
+  </button>
+
+  <button
+    type="button"
+    className={statusFilter === 'processing' ? 'active' : ''}
+    onClick={() => setStatusFilter('processing')}
+  >
+    Processing <span>{processingOrders.length}</span>
+  </button>
+
+  <button
+    type="button"
+    className={statusFilter === 'shipped' ? 'active' : ''}
+    onClick={() => setStatusFilter('shipped')}
+  >
+    Shipped <span>{shippedOrders.length}</span>
+  </button>
+</div>
           <div className="content-panel">
             <div className="section-heading">
               <div>
@@ -147,7 +204,12 @@ export default function Orders({
                 </thead>
 
                 <tbody>
-                  {orders.map((order) => (
+                  {filteredOrders.length === 0 ? (
+                    <tr>
+                        <td colSpan={6}>No orders in this category.</td>
+                     </tr>
+                      ) : (
+                        filteredOrders.map((order) => (
                     <tr key={order.id}>
                       <td>
                         <strong>
@@ -189,7 +251,8 @@ export default function Orders({
                         </button>
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </div>
