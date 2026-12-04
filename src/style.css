@@ -1936,3 +1936,91 @@ textarea:focus {
     padding: 10px 11px;
   }
 }
+
+/* FULFILLMENT PAGE REFINEMENTS */
+
+.fulfillment-page .fulfillment-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fulfillment-page .fulfillment-order-card {
+  padding: 20px 22px;
+  border-radius: 7px;
+}
+
+.fulfillment-page .fulfillment-order-card .section-heading {
+  margin-bottom: 16px;
+}
+
+.fulfillment-page .fulfillment-order-card .section-heading h3 {
+  margin-bottom: 4px;
+  font-size: 16px;
+}
+
+.fulfillment-page .fulfillment-order-card .page-description {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.fulfillment-page .fulfillment-order-card .product-information-list {
+  display: flex;
+  gap: 28px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  background: #f8f8f8;
+  border: 1px solid #ededed;
+  border-radius: 5px;
+}
+
+.fulfillment-page .fulfillment-order-card .product-information-list p {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.fulfillment-page .fulfillment-order-card .product-variants-panel {
+  margin-top: 12px;
+}
+
+.fulfillment-page .fulfillment-order-card .product-variants-panel h3 {
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.fulfillment-page .fulfillment-order-card .products-table th,
+.fulfillment-page .fulfillment-order-card .products-table td {
+  padding: 10px 13px;
+  font-size: 12px;
+}
+
+.fulfillment-page .fulfillment-order-card .product-detail-grid {
+  gap: 24px;
+  margin-top: 18px;
+}
+
+.fulfillment-page .fulfillment-order-card .product-detail-grid > div {
+  min-width: 0;
+}
+
+.fulfillment-page .fulfillment-order-card .product-detail-grid h3 {
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .fulfillment-page .fulfillment-order-card {
+    padding: 16px;
+  }
+
+  .fulfillment-page .fulfillment-order-card .product-information-list {
+    flex-wrap: wrap;
+    gap: 10px 20px;
+  }
+
+  .fulfillment-page .fulfillment-order-card .product-detail-grid {
+    gap: 18px;
+  }
+}
