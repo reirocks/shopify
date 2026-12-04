@@ -55,6 +55,212 @@ export default function Orders({
     ].filter(Boolean);
   }
 
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[character]));
+}
+
+function printPackingSlip(order) {
+  const printWindow = window.open('', '_blank', 'width=900,height=700');
+
+  if (!printWindow) {
+    window.alert('Please allow pop-ups to print packing slips.');
+    return;
+  }
+
+  const orderNumber = order.order_number || order.id;
+
+  const addressHtml = getShippingAddress(order.shipping_address)
+    .map((line) => `<div>${escapeHtml(line)}</div>`)
+    .join('');
+
+  const itemRows = (order.items || []).map((item) => `
+    <tr>
+      <td>
+        <strong>${escapeHtml(item.product_title || '—')}</strong>
+        <div class="variant">${escapeHtml(item.variant_title || '')}</div>
+      </td>
+      <td>${escapeHtml(item.sku || '—')}</td>
+      <td class="quantity">${escapeHtml(item.quantity ?? 0)}</td>
+    </tr>
+  `).join('');
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="UTF-8">
+      <title>Packing Slip - ${escapeHtml(orderNumber)}</title>
+      <style>
+        * { box-sizing: border-box; }
+
+        body {
+          font-family: Arial, sans-serif;
+          color: #222;
+          margin: 0;
+          padding: 40px;
+          font-size: 13px;
+        }
+
+        .header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          border-bottom: 2px solid #222;
+          padding-bottom: 20px;
+          margin-bottom: 30px;
+        }
+
+        h1 {
+          font-size: 25px;
+          margin: 0 0 6px;
+          letter-spacing: 1px;
+        }
+
+        h2 {
+          font-size: 15px;
+          margin: 0 0 12px;
+        }
+
+        .muted {
+          color: #777;
+          font-size: 12px;
+        }
+
+        .order-number {
+          text-align: right;
+          font-size: 14px;
+          font-weight: bold;
+        }
+
+        .details {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 35px;
+          margin-bottom: 40px;
+        }
+
+        .address div {
+          margin-bottom: 5px;
+        }
+
+        table {
+          width: 100%;
+          border-collapse: collapse;
+          margin-top: 15px;
+        }
+
+        th {
+          text-align: left;
+          background: #f3f3f3;
+          padding: 11px 10px;
+          font-size: 11px;
+          text-transform: uppercase;
+        }
+
+        td {
+          padding: 13px 10px;
+          border-bottom: 1px solid #ddd;
+          vertical-align: top;
+        }
+
+        .variant {
+          color: #777;
+          margin-top: 5px;
+        }
+
+        .quantity {
+          text-align: center;
+          width: 90px;
+          font-weight: bold;
+        }
+
+        .footer {
+          margin-top: 50px;
+          padding-top: 15px;
+          border-top: 1px solid #ddd;
+          color: #777;
+          font-size: 11px;
+        }
+
+        @page {
+          size: A4;
+          margin: 0;
+        }
+
+        @media print {
+          body { padding: 18mm; }
+        }
+      </style>
+    </head>
+    <body>
+      <div class="header">
+        <div>
+          <h1>${escapeHtml(currentBrand)}</h1>
+          <div class="muted">PACKING SLIP</div>
+        </div>
+        <div class="order-number">
+          ORDER #${escapeHtml(orderNumber)}
+          <div class="muted">${escapeHtml(formatDate(order.ordered_at))}</div>
+        </div>
+      </div>
+
+      <div class="details">
+        <div>
+          <h2>SHIP TO</h2>
+          <strong>${escapeHtml(getCustomerName(order.shipping_address))}</strong>
+          <div class="address">${addressHtml}</div>
+        </div>
+
+        <div>
+          <h2>ORDER INFORMATION</h2>
+          <div>Order: #${escapeHtml(orderNumber)}</div>
+          <div>Date: ${escapeHtml(formatDate(order.ordered_at))}</div>
+          <div>Items: ${getItemCount(order)}</div>
+        </div>
+      </div>
+
+      <h2>ORDERED PRODUCTS</h2>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>SKU</th>
+            <th class="quantity">Quantity</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${itemRows}
+        </tbody>
+      </table>
+
+      <div class="footer">
+        ${escapeHtml(currentBrand)} — Thank you.
+      </div>
+
+      <script>
+        window.onload = function () {
+          window.focus();
+          window.print();
+        };
+      <\/script>
+    </body>
+    </html>
+  `;
+
+  printWindow.document.open();
+  printWindow.document.write(html);
+  printWindow.document.close();
+}
+
+  
   function getItemCount(order) {
     return (order.items || []).reduce(
       (total, item) => total + (Number(item.quantity) || 0),
@@ -268,12 +474,23 @@ const filteredOrders =
                   </h3>
                 </div>
 
-                <button
-                  className="back-button"
-                  onClick={() => setSelectedOrderId(null)}
-                >
-                  Close details
-                </button>
+               <>
+  <button
+    type="button"
+    className="back-button"
+    onClick={() => printPackingSlip(selectedOrder)}
+  >
+    Print packing slip
+  </button>
+
+  <button
+    type="button"
+    className="back-button"
+    onClick={() => setSelectedOrderId(null)}
+  >
+    Close details
+  </button>
+</>
               </div>
 
               <div className="product-detail-grid">
