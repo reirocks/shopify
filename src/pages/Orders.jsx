@@ -187,7 +187,7 @@ const filteredOrders =
                 <p className="eyebrow">ORDER MANAGEMENT</p>
                 <h3>Recent orders</h3>
               </div>
-              <span>{orders.length} orders</span>
+              <span>{filteredOrders.length} orders</span>
             </div>
 
             <div className="products-table-wrapper">
