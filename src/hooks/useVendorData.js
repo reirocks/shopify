@@ -234,7 +234,7 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
                 sku,
                 quantity,
                 unit_price,
-                total_price
+                total_price,
                 is_ready_to_ship
               `)
               .in('order_id', orderIds)
