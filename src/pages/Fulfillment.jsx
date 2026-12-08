@@ -14,6 +14,8 @@ export default function Fulfillment({
   const [saveErrors, setSaveErrors] = useState({});
   const [saveMessages, setSaveMessages] = useState({});
   const [statusFilter, setStatusFilter] = useState('all');
+  const [savingItemId, setSavingItemId] = useState(null);
+  const [readinessErrors, setReadinessErrors] = useState({});
 
   function getItemCount(order) {
     return (order.items || []).reduce(
@@ -153,6 +155,49 @@ export default function Fulfillment({
     setSavingOrderId(null);
   }
 
+  async function updateItemReadiness(item, isReady) {
+    setSavingItemId(item.id);
+
+    setReadinessErrors((previous) => ({
+      ...previous,
+      [item.id]: '',
+    }));
+
+    const { error } = await supabase.rpc(
+      'set_order_item_readiness',
+      {
+        p_item_id: item.id,
+        p_is_ready: isReady,
+      }
+    );
+
+    if (error) {
+      setReadinessErrors((previous) => ({
+        ...previous,
+        [item.id]: error.message,
+      }));
+
+      setSavingItemId(null);
+      return;
+    }
+
+    setOrders((previousOrders) =>
+      previousOrders.map((order) => ({
+        ...order,
+        items: (order.items || []).map((existingItem) =>
+          existingItem.id === item.id
+            ? {
+                ...existingItem,
+                is_ready_to_ship: isReady,
+              }
+            : existingItem
+        ),
+      }))
+    );
+
+    setSavingItemId(null);
+  }
+  
 const awaitingShipment = orders.filter(
   (order) => order.vendor_status !== 'shipped'
 );
@@ -312,18 +357,42 @@ const filteredOrders = orders.filter((order) => {
                             <th>Variant</th>
                             <th>SKU</th>
                             <th>Qty</th>
+                            <th>Ready to ship</th>
                           </tr>
                         </thead>
 
                         <tbody>
-                          {order.items.map((item) => (
-                            <tr key={item.id}>
-                              <td>{item.product_title || '—'}</td>
-                              <td>{item.variant_title || '—'}</td>
-                              <td>{item.sku || '—'}</td>
-                              <td>{item.quantity ?? 0}</td>
-                            </tr>
-                          ))}
+                         {order.items.map((item) => (
+  <tr key={item.id}>
+    <td>{item.product_title || '—'}</td>
+    <td>{item.variant_title || '—'}</td>
+    <td>{item.sku || '—'}</td>
+    <td>{item.quantity ?? 0}</td>
+    <td>
+      <label>
+        <input
+          type="checkbox"
+          checked={Boolean(item.is_ready_to_ship)}
+          disabled={savingItemId === item.id}
+          onChange={(event) =>
+            updateItemReadiness(item, event.target.checked)
+          }
+        />
+        {savingItemId === item.id
+          ? 'Saving...'
+          : item.is_ready_to_ship
+            ? 'Ready'
+            : 'Not ready'}
+      </label>
+
+      {readinessErrors[item.id] && (
+        <p className="error-message">
+          {readinessErrors[item.id]}
+        </p>
+      )}
+    </td>
+  </tr>
+))}
                         </tbody>
                       </table>
                     </div>
