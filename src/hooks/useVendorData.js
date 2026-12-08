@@ -235,6 +235,7 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
                 quantity,
                 unit_price,
                 total_price
+                is_ready_to_ship
               `)
               .in('order_id', orderIds)
               .in('brand_id', brandIds);
