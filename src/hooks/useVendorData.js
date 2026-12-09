@@ -97,6 +97,7 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
           inventory_quantity,
           inventory_tracked,
           inventory_policy
+          is_ready_to_pack
         `)
         .in('product_id', productIds);
 
@@ -235,6 +236,7 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
                 quantity,
                 unit_price,
                 total_price,
+                product_variant_id,
                 is_ready_to_ship
               `)
               .in('order_id', orderIds)
