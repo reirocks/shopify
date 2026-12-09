@@ -2024,3 +2024,9 @@ textarea:focus {
     gap: 18px;
   }
 }
+
+.product-detail-grid > .product-inventory-full-width {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
