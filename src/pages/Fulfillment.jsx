@@ -15,6 +15,10 @@ export default function Fulfillment({
   const [saveMessages, setSaveMessages] = useState({});
   const [statusFilter, setStatusFilter] = useState('ready');
 
+    // null means all ready-to-pack orders are selected by default.
+  const [selectedOrderIdsOverride, setSelectedOrderIdsOverride] =
+    useState(null);
+  
   function getItemCount(order) {
     return (order.items || []).reduce(
       (total, item) => total + (Number(item.quantity) || 0),
@@ -47,6 +51,146 @@ export default function Fulfillment({
     ].filter(Boolean);
   }
 
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[character]);
+  }
+
+  function printSelectedPackingSlips() {
+    if (selectedReadyOrders.length === 0) return;
+
+    const printWindow = window.open(
+      '',
+      '_blank',
+      'width=900,height=700'
+    );
+
+    if (!printWindow) {
+      alert('Please allow pop-ups to print packing slips.');
+      return;
+    }
+
+    const slips = selectedReadyOrders.map((order, index) => {
+      const addressLines = getShippingAddress(order.shipping_address);
+
+      const addressHtml = addressLines
+        .map((line) => `<p>${escapeHtml(line)}</p>`)
+        .join('');
+
+      const itemsHtml = (order.items || []).map((item) => `
+        <tr>
+          <td>${escapeHtml(item.product_title || '—')}</td>
+          <td>${escapeHtml(item.variant_title || '—')}</td>
+          <td>${escapeHtml(item.sku || '—')}</td>
+          <td class="quantity">${escapeHtml(item.quantity ?? 0)}</td>
+        </tr>
+      `).join('');
+
+      return `
+        <section class="packing-slip ${index < selectedReadyOrders.length - 1 ? 'page-break' : ''}">
+          <header>
+            <div>
+              <h1>${escapeHtml(currentBrand || 'Packing Slip')}</h1>
+              <p>PACKING SLIP</p>
+            </div>
+            <div class="order-number">
+              <strong>Order</strong>
+              <h2>${escapeHtml(order.order_number || order.id)}</h2>
+              <p>${escapeHtml(
+                order.created_at
+                  ? new Date(order.created_at).toLocaleDateString('ja-JP')
+                  : ''
+              )}</p>
+            </div>
+          </header>
+
+          <div class="customer">
+            <h3>Ship to</h3>
+            <strong>${escapeHtml(getCustomerName(order.shipping_address))}</strong>
+            ${addressHtml}
+            <p>${escapeHtml(order.shipping_address?.phone || '')}</p>
+          </div>
+
+          <h3>Items</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Variant</th>
+                <th>SKU</th>
+                <th>Qty</th>
+              </tr>
+            </thead>
+            <tbody>${itemsHtml}</tbody>
+          </table>
+        </section>
+      `;
+    }).join('');
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="UTF-8">
+          <title>Packing Slips</title>
+          <style>
+            body {
+              font-family: Arial, sans-serif;
+              color: #222;
+              margin: 0;
+            }
+            .packing-slip {
+              padding: 24px;
+              box-sizing: border-box;
+            }
+            .page-break {
+              page-break-after: always;
+              break-after: page;
+            }
+            header {
+              display: flex;
+              justify-content: space-between;
+              border-bottom: 2px solid #222;
+              padding-bottom: 16px;
+              margin-bottom: 28px;
+            }
+            h1 { font-size: 24px; margin: 0 0 6px; }
+            h2 { font-size: 20px; margin: 6px 0; }
+            h3 { font-size: 15px; margin: 24px 0 10px; }
+            p { margin: 4px 0; }
+            header p, .order-number p { color: #666; font-size: 12px; }
+            .order-number { text-align: right; }
+            .customer { margin-bottom: 28px; }
+            table { width: 100%; border-collapse: collapse; }
+            th, td {
+              text-align: left;
+              padding: 10px 8px;
+              border-bottom: 1px solid #ddd;
+              font-size: 13px;
+            }
+            th { background: #f3f3f3; }
+            .quantity { text-align: center; }
+            @media print {
+              .packing-slip { padding: 12mm; }
+            }
+          </style>
+        </head>
+        <body>
+          ${slips}
+        </body>
+      </html>
+    `);
+
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.print();
+  }
+  
   function getStatusLabel(status) {
     if (!status) return 'New';
 
@@ -169,6 +313,34 @@ export default function Fulfillment({
     (order) => order.vendor_status === 'shipped'
   );
 
+  const selectedOrderIds =
+    selectedOrderIdsOverride ?? readyOrders.map((order) => order.id);
+
+  const selectedReadyOrders = readyOrders.filter((order) =>
+    selectedOrderIds.includes(order.id)
+  );
+
+  function updateOrderSelection(orderId, checked) {
+    setSelectedOrderIdsOverride((previous) => {
+      const current =
+        previous ?? readyOrders.map((order) => order.id);
+
+      return checked
+        ? [...new Set([...current, orderId])]
+        : current.filter((id) => id !== orderId);
+    });
+  }
+
+  function selectAllReadyOrders() {
+    setSelectedOrderIdsOverride(
+      readyOrders.map((order) => order.id)
+    );
+  }
+
+  function clearOrderSelection() {
+    setSelectedOrderIdsOverride([]);
+  }
+  
   const filteredOrders = orders.filter((order) => {
     if (statusFilter === 'ready') {
       return (
@@ -276,7 +448,43 @@ export default function Fulfillment({
           </button>
         </div>
           
+        <div className="content-panel fulfillment-selection-panel">
+          <div className="section-heading">
+            <div>
+              <h3>Prepare shipments</h3>
+              <p className="page-description">
+                {selectedReadyOrders.length} of {readyOrders.length} ready orders selected
+              </p>
+            </div>
 
+            <div className="fulfillment-selection-actions">
+              <button
+                type="button"
+                onClick={selectAllReadyOrders}
+                disabled={readyOrders.length === 0}
+              >
+                Select all
+              </button>
+
+              <button
+                type="button"
+                onClick={clearOrderSelection}
+                disabled={selectedReadyOrders.length === 0}
+              >
+                Clear selection
+              </button>
+
+              <button
+                type="button"
+                onClick={printSelectedPackingSlips}
+                disabled={selectedReadyOrders.length === 0}
+              >
+                Print packing slips ({selectedReadyOrders.length})
+              </button>
+            </div>
+          </div>
+        </div>
+          
 <div className="fulfillment-order-list">
   {filteredOrders.length === 0 && (
     <div className="empty-state">
@@ -304,6 +512,25 @@ export default function Fulfillment({
                     <p className="page-description">
                       {getCustomerName(order.shipping_address)}
                     </p>
+                                      {order.readiness_status === 'ready_to_pack' &&
+                      order.vendor_status !== 'shipped' && (
+                        <label className="fulfillment-order-select">
+                          <input
+                            type="checkbox"
+                            checked={selectedOrderIds.includes(order.id)}
+                            onChange={(event) =>
+                              updateOrderSelection(
+                                order.id,
+                                event.target.checked
+                              )
+                            }
+                          />
+                          Select for shipment
+                        </label>
+                      )}
+
+
+                    
                   </div>
 
                                     <div>
