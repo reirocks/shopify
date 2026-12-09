@@ -13,9 +13,7 @@ export default function Fulfillment({
   const [savingOrderId, setSavingOrderId] = useState(null);
   const [saveErrors, setSaveErrors] = useState({});
   const [saveMessages, setSaveMessages] = useState({});
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [savingItemId, setSavingItemId] = useState(null);
-  const [readinessErrors, setReadinessErrors] = useState({});
+  const [statusFilter, setStatusFilter] = useState('ready');
 
   function getItemCount(order) {
     return (order.items || []).reduce(
@@ -155,68 +153,44 @@ export default function Fulfillment({
     setSavingOrderId(null);
   }
 
-  async function updateItemReadiness(item, isReady) {
-    setSavingItemId(item.id);
+  const readyOrders = orders.filter(
+    (order) =>
+      order.readiness_status === 'ready_to_pack' &&
+      order.vendor_status !== 'shipped'
+  );
 
-    setReadinessErrors((previous) => ({
-      ...previous,
-      [item.id]: '',
-    }));
+  const waitingOrders = orders.filter(
+    (order) =>
+      order.readiness_status !== 'ready_to_pack' &&
+      order.vendor_status !== 'shipped'
+  );
 
-    const { error } = await supabase.rpc(
-      'set_order_item_readiness',
-      {
-        p_item_id: item.id,
-        p_is_ready: isReady,
-      }
-    );
+  const shippedOrders = orders.filter(
+    (order) => order.vendor_status === 'shipped'
+  );
 
-    if (error) {
-      setReadinessErrors((previous) => ({
-        ...previous,
-        [item.id]: error.message,
-      }));
-
-      setSavingItemId(null);
-      return;
+  const filteredOrders = orders.filter((order) => {
+    if (statusFilter === 'ready') {
+      return (
+        order.readiness_status === 'ready_to_pack' &&
+        order.vendor_status !== 'shipped'
+      );
     }
 
-    setOrders((previousOrders) =>
-      previousOrders.map((order) => ({
-        ...order,
-        items: (order.items || []).map((existingItem) =>
-          existingItem.id === item.id
-            ? {
-                ...existingItem,
-                is_ready_to_ship: isReady,
-              }
-            : existingItem
-        ),
-      }))
-    );
+    if (statusFilter === 'waiting') {
+      return (
+        order.readiness_status !== 'ready_to_pack' &&
+        order.vendor_status !== 'shipped'
+      );
+    }
 
-    setSavingItemId(null);
-  }
+    if (statusFilter === 'shipped') {
+      return order.vendor_status === 'shipped';
+    }
+
+    return true;
+  });
   
-const awaitingShipment = orders.filter(
-  (order) => order.vendor_status !== 'shipped'
-);
-
-const shippedOrders = orders.filter(
-  (order) => order.vendor_status === 'shipped'
-);
-  
-const filteredOrders = orders.filter((order) => {
-  if (statusFilter === 'awaiting') {
-    return order.vendor_status !== 'shipped';
-  }
-
-  if (statusFilter === 'shipped') {
-    return order.vendor_status === 'shipped';
-  }
-
-  return true;
-});
 
   return (
     <section className="fulfillment-page">
@@ -230,20 +204,25 @@ const filteredOrders = orders.filter((order) => {
         </div>
       </div>
 
-      <div className="product-summary-grid">
+       <div className="product-summary-grid">
         <div className="dashboard-card">
-          <span className="card-label">Total orders</span>
-          <strong>{orders.length}</strong>
+          <span className="card-label">Ready to pack</span>
+          <strong>{readyOrders.length}</strong>
         </div>
 
         <div className="dashboard-card">
-          <span className="card-label">Awaiting shipment</span>
-          <strong>{awaitingShipment.length}</strong>
+          <span className="card-label">Waiting for products</span>
+          <strong>{waitingOrders.length}</strong>
         </div>
 
         <div className="dashboard-card">
           <span className="card-label">Shipped</span>
           <strong>{shippedOrders.length}</strong>
+        </div>
+
+        <div className="dashboard-card">
+          <span className="card-label">Total orders</span>
+          <strong>{orders.length}</strong>
         </div>
       </div>
 
@@ -262,31 +241,41 @@ const filteredOrders = orders.filter((order) => {
         </div>
       ) : (
         <>
+
         <div className="fulfillment-filters">
-  <button
-    type="button"
-    className={statusFilter === 'all' ? 'active' : ''}
-    onClick={() => setStatusFilter('all')}
-  >
-    All <span>{orders.length}</span>
-  </button>
+          <button
+            type="button"
+            className={statusFilter === 'ready' ? 'active' : ''}
+            onClick={() => setStatusFilter('ready')}
+          >
+            Ready to pack <span>{readyOrders.length}</span>
+          </button>
 
-  <button
-    type="button"
-    className={statusFilter === 'awaiting' ? 'active' : ''}
-    onClick={() => setStatusFilter('awaiting')}
-  >
-    Awaiting shipment <span>{awaitingShipment.length}</span>
-  </button>
+          <button
+            type="button"
+            className={statusFilter === 'waiting' ? 'active' : ''}
+            onClick={() => setStatusFilter('waiting')}
+          >
+            Waiting for products <span>{waitingOrders.length}</span>
+          </button>
 
-  <button
-    type="button"
-    className={statusFilter === 'shipped' ? 'active' : ''}
-    onClick={() => setStatusFilter('shipped')}
-  >
-    Shipped <span>{shippedOrders.length}</span>
-  </button>
-</div>
+          <button
+            type="button"
+            className={statusFilter === 'shipped' ? 'active' : ''}
+            onClick={() => setStatusFilter('shipped')}
+          >
+            Shipped <span>{shippedOrders.length}</span>
+          </button>
+
+          <button
+            type="button"
+            className={statusFilter === 'all' ? 'active' : ''}
+            onClick={() => setStatusFilter('all')}
+          >
+            All <span>{orders.length}</span>
+          </button>
+        </div>
+          
 
 <div className="fulfillment-order-list">
   {filteredOrders.length === 0 && (
@@ -317,13 +306,23 @@ const filteredOrders = orders.filter((order) => {
                     </p>
                   </div>
 
-                  <span
-                    className={`status-label status-${getStatusClass(
-                      order.vendor_status
-                    )}`}
-                  >
-                    {getStatusLabel(order.vendor_status)}
-                  </span>
+                                    <div>
+                    <span
+                      className={`status-label status-${getStatusClass(
+                        order.vendor_status
+                      )}`}
+                    >
+                      {getStatusLabel(order.vendor_status)}
+                    </span>
+
+                    {order.vendor_status !== 'shipped' && (
+                      <p className="page-description">
+                        {order.readiness_status === 'ready_to_pack'
+                          ? 'Ready to pack'
+                          : 'Waiting for products'}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="product-information-list">
@@ -357,7 +356,7 @@ const filteredOrders = orders.filter((order) => {
                             <th>Variant</th>
                             <th>SKU</th>
                             <th>Qty</th>
-                            <th>Ready to ship</th>
+
                           </tr>
                         </thead>
 
@@ -368,29 +367,7 @@ const filteredOrders = orders.filter((order) => {
     <td>{item.variant_title || '—'}</td>
     <td>{item.sku || '—'}</td>
     <td>{item.quantity ?? 0}</td>
-    <td>
-      <label>
-        <input
-          type="checkbox"
-          checked={Boolean(item.is_ready_to_ship)}
-          disabled={savingItemId === item.id}
-          onChange={(event) =>
-            updateItemReadiness(item, event.target.checked)
-          }
-        />
-        {savingItemId === item.id
-          ? 'Saving...'
-          : item.is_ready_to_ship
-            ? 'Ready'
-            : 'Not ready'}
-      </label>
-
-      {readinessErrors[item.id] && (
-        <p className="error-message">
-          {readinessErrors[item.id]}
-        </p>
-      )}
-    </td>
+  
   </tr>
 ))}
                         </tbody>
