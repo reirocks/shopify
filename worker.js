@@ -4636,13 +4636,14 @@ if (!scopes.includes("write_publications")) {
         }
       );
 
-  if (unpublishData.publishableUnpublish?.userErrors?.length) {
-  throw new Error(
-    unpublishData.publishableUnpublish.userErrors
-      .map(error => error.message)
-      .join("; ")
-  );
-}
+      if (unpublishData.publishableUnpublish?.userErrors?.length) {
+        throw new Error(
+          unpublishData.publishableUnpublish.userErrors
+            .map(error => error.message)
+            .join("; ")
+        );
+      }
+    }
     
 
     // Synchronise Shopify changes back to Supabase.
