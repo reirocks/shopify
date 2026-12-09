@@ -786,11 +786,15 @@ export default {
           return text ? JSON.parse(text) : null;
         }
 
-        // 2. Build a Shopify product ID → Supabase product mapping.
-        // Product sync must have run first for each product to be recognized.
-        const [productRows, brandRows] = await Promise.all([
+
+        // 2. Build Shopify product and variant mappings.
+        // Product sync must have run first for products and variants to be recognized.
+        const [productRows, variantRows, brandRows] = await Promise.all([
           supabaseRequest(
             "products?select=id,brand_id,shopify_product_id&shopify_product_id=not.is.null&limit=10000"
+          ),
+          supabaseRequest(
+            "product_variants?select=id,product_id,shopify_variant_id&shopify_variant_id=not.is.null&limit=10000"
           ),
           supabaseRequest("brands?select=id,name&limit=1000")
         ]);
@@ -800,6 +804,7 @@ export default {
         );
 
         const productMap = new Map();
+
         for (const product of productRows || []) {
           productMap.set(product.shopify_product_id, {
             productId: product.id,
@@ -807,6 +812,16 @@ export default {
             brandName: brandNames.get(product.brand_id) || "Unknown brand"
           });
         }
+
+        const variantMap = new Map();
+
+        for (const variant of variantRows || []) {
+          variantMap.set(variant.shopify_variant_id, {
+            id: variant.id,
+            productId: variant.product_id
+          });
+        }
+
 
         // 3. Retrieve Shopify orders from the last 60 days
         const sixtyDaysAgo = new Date(
@@ -872,6 +887,7 @@ export default {
                           sku
 
                           variant {
+                            id
                             title
                             product {
                               id
@@ -932,11 +948,18 @@ export default {
             const brandGroups = new Map();
 
             for (const edge of order.lineItems.edges) {
+              
               const item = edge.node;
               const shopifyProductId = item.variant?.product?.id;
               const matchedProduct = shopifyProductId
                 ? productMap.get(shopifyProductId)
                 : null;
+
+              const shopifyVariantId = item.variant?.id;
+              const matchedVariant = shopifyVariantId
+                ? variantMap.get(shopifyVariantId)
+                : null;
+
 
               if (!matchedProduct) {
                 skippedLineItems.push({
@@ -948,6 +971,21 @@ export default {
                 continue;
               }
 
+
+              if (
+                !matchedVariant ||
+                matchedVariant.productId !== matchedProduct.productId
+              ) {
+                skippedLineItems.push({
+                  order: order.name,
+                  product: item.title,
+                  shopifyVariantId: shopifyVariantId || null,
+                  reason: "Variant not found in synced Supabase product variants"
+                });
+                continue;
+              }
+
+              
               const quantity = Number(item.quantity) || 0;
 
               const discountedTotal = Number(
@@ -988,6 +1026,7 @@ export default {
               group.items.push({
                 shopifyLineItemId: item.id,
                 productId: matchedProduct.productId,
+                productVariantId: matchedVariant.id,
                 productTitle: item.title,
                 variantTitle: item.variant?.title || null,
                 sku: item.sku || null,
@@ -1152,6 +1191,7 @@ for (const brandOrder of order.brandOrders) {
               order_id: parentOrder.id,
               brand_id: brandOrder.brandId,
               product_id: item.productId,
+              product_variant_id: item.productVariantId,
               shopify_line_item_id: item.shopifyLineItemId,
               product_title: item.productTitle,
               variant_title: item.variantTitle,
@@ -1998,9 +2038,9 @@ if (!grantedScopes.includes("write_publications")) {
               }
             );
 
-            if (result.publishableUnpublish?.userErrors?.length) {
+            if (unpublishData.publishableUnpublish?.userErrors?.length) {
   throw new Error(
-    result.publishableUnpublish.userErrors
+    unpublishData.publishableUnpublish.userErrors
       .map(error => error.message)
       .join("; ")
   );
@@ -4596,14 +4636,13 @@ if (!scopes.includes("write_publications")) {
         }
       );
 
-      if (result.publishableUnpublish?.userErrors?.length) {
+  if (unpublishData.publishableUnpublish?.userErrors?.length) {
   throw new Error(
-    result.publishableUnpublish.userErrors
+    unpublishData.publishableUnpublish.userErrors
       .map(error => error.message)
       .join("; ")
   );
 }
-    }
     
 
     // Synchronise Shopify changes back to Supabase.
