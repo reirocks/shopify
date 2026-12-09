@@ -44,7 +44,7 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
       setProducts([]);
       setVariants([]);
       setProductsLoading(false);
-      return;
+      return [];
     }
 
     const { data: productData, error: productError } = await supabase
@@ -72,13 +72,15 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
       setProducts([]);
       setVariants([]);
       setProductsLoading(false);
-      return;
+      return [];
     }
 
     const loadedProducts = productData ?? [];
     setProducts(loadedProducts);
 
     const productIds = loadedProducts.map((product) => product.id);
+
+    let loadedVariants = [];
 
     if (productIds.length > 0) {
       const { data: variantData, error: variantError } = await supabase
@@ -106,14 +108,44 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
           `Products loaded, but variant information could not be loaded: ${variantError.message}`
         );
         setVariants([]);
-      } else {
-        setVariants(variantData ?? []);
+        setProductsLoading(false);
+        return [];
       }
-    } else {
-      setVariants([]);
+
+      loadedVariants = variantData ?? [];
     }
 
+    setVariants(loadedVariants);
     setProductsLoading(false);
+
+    return loadedVariants;
+  }
+
+  function applyOrderReadiness(orderList, loadedVariants) {
+    const variantsById = new Map(
+      loadedVariants.map((variant) => [variant.id, variant])
+    );
+
+    return orderList.map((order) => {
+      const items = order.items || [];
+
+      const allItemsReady =
+        items.length > 0 &&
+        items.every((item) => {
+          if (!item.product_variant_id) return false;
+
+          const variant = variantsById.get(item.product_variant_id);
+
+          return variant?.is_ready_to_pack === true;
+        });
+
+      return {
+        ...order,
+        readiness_status: allItemsReady
+          ? 'ready_to_pack'
+          : 'waiting_for_products',
+      };
+    });
   }
 
   // Refresh products using the currently loaded vendor memberships
@@ -122,7 +154,11 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
       (membership) => membership.brand_id
     );
 
-    await loadProducts(brandIds);
+    const loadedVariants = await loadProducts(brandIds);
+
+    setOrders((previousOrders) =>
+      applyOrderReadiness(previousOrders, loadedVariants)
+    );
   }
   
   useEffect(() => {
@@ -181,7 +217,7 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
       // LOAD BRAND PRODUCTS
       // =========================================
 
-      await loadProducts(brandIds);
+      const loadedVariants = await loadProducts(brandIds);
 
       // =========================================
       // LOAD BRAND ORDERS
@@ -244,20 +280,27 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
 
             if (itemError) {
               setOrdersError(itemError.message);
-              setOrders(loadedBrandOrders);
+              setOrders(
+  applyOrderReadiness(
+    loadedBrandOrders.map((order) => ({ ...order, items: [] })),
+    loadedVariants
+  )
+);
             } else {
               const loadedItems = itemData ?? [];
 
               const ordersWithItems = loadedBrandOrders.map((order) => ({
-                ...order,
-                items: loadedItems.filter(
-                  (item) =>
-                    item.order_id === order.order_id &&
-                    item.brand_id === order.brand_id
-                ),
-              }));
+  ...order,
+  items: loadedItems.filter(
+    (item) =>
+      item.order_id === order.order_id &&
+      item.brand_id === order.brand_id
+  ),
+}));
 
-              setOrders(ordersWithItems);
+setOrders(
+  applyOrderReadiness(ordersWithItems, loadedVariants)
+);
             }
           } else {
             setOrders([]);
