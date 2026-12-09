@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from 'react';
 import Papa from 'papaparse';
+import { supabase } from '../supabase';
 
 const CSV_HEADERS = [
   'Handle',
@@ -301,6 +302,14 @@ const [productEditForm, setProductEditForm] = useState(null);
 const [productSaveLoading, setProductSaveLoading] = useState(false);
 const [productSaveError, setProductSaveError] = useState('');
 const [productSaveSuccess, setProductSaveSuccess] = useState('');
+
+// =========================================
+// VARIANT READINESS
+// =========================================
+
+const [readinessSaving, setReadinessSaving] = useState(false);
+const [readinessError, setReadinessError] = useState('');
+const [readinessSuccess, setReadinessSuccess] = useState('');
   
   // =========================================
 // CREATE PRODUCT - FORM STATE
@@ -897,6 +906,56 @@ function cancelProductEditing() {
   setProductSaveSuccess('');
 }
 
+  // =========================================
+// VARIANT READINESS
+// =========================================
+
+async function updateVariantReadiness(variantIds, isReady) {
+  if (!selectedProduct?.id || !currentBrandId) {
+    setReadinessError('Missing product or brand information.');
+    return;
+  }
+
+  if (!variantIds.length) return;
+
+  setReadinessSaving(true);
+  setReadinessError('');
+  setReadinessSuccess('');
+
+  try {
+    const { data, error } = await supabase
+      .from('product_variants')
+      .update({
+        is_ready_to_pack: isReady,
+      })
+      .in('id', variantIds)
+      .eq('product_id', selectedProduct.id)
+      .select('id');
+
+    if (error) {
+      throw error;
+    }
+
+    if (!data || data.length !== variantIds.length) {
+      throw new Error('Not all variant readiness changes were saved.');
+    }
+
+    await refreshProducts();
+
+    setReadinessSuccess(
+      isReady
+        ? 'Selected variants marked ready to pack.'
+        : 'Selected variants marked as not ready.'
+    );
+
+  } catch (error) {
+    setReadinessError(
+      error.message || 'Could not update variant readiness.'
+    );
+  } finally {
+    setReadinessSaving(false);
+  }
+}
   
   // =========================================
 // SHOPIFY IMPORT VALIDATION STATE
@@ -1696,7 +1755,13 @@ async function importProductsToShopify() {
             </div>
             <span>{productVariants.length} variants</span>
           </div>
+{readinessError && (
+  <p className="error-message">{readinessError}</p>
+)}
 
+{readinessSuccess && (
+  <p className="image-success-message">{readinessSuccess}</p>
+)}
           {productVariants.length === 0 ? (
             <div className="empty-state">
               No variant information is available for this product yet.
@@ -1705,14 +1770,35 @@ async function importProductsToShopify() {
             <div className="products-table-wrapper">
               <table className="products-table">
                 <thead>
-                  <tr>
-                    <th>Variant</th>
-                    <th>SKU</th>
-                    <th>Price</th>
-                    <th>Compare at</th>
-                    <th>Inventory</th>
-                  </tr>
-                </thead>
+  <tr>
+    <th>Variant</th>
+    <th>SKU</th>
+    <th>Price</th>
+    <th>Compare at</th>
+    <th>Inventory</th>
+    <th>
+      <label>
+        <input
+          type="checkbox"
+          checked={
+            productVariants.length > 0 &&
+            productVariants.every(
+              (variant) => variant.is_ready_to_pack
+            )
+          }
+          onChange={(event) =>
+            updateVariantReadiness(
+              productVariants.map((variant) => variant.id),
+              event.target.checked
+            )
+          }
+          disabled={readinessSaving}
+        />
+        {' '}Select all
+      </label>
+    </th>
+  </tr>
+</thead>
                 <tbody>
                   {productVariants.map((variant) => (
                     <tr key={variant.id}>
@@ -1734,6 +1820,25 @@ async function importProductsToShopify() {
                         {variant.inventory_tracked
                           ? variant.inventory_quantity ?? 0
                           : 'Not tracked'}
+                      </td>
+                        <td>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(variant.is_ready_to_pack)}
+                            onChange={(event) =>
+                              updateVariantReadiness(
+                                [variant.id],
+                                event.target.checked
+                              )
+                            }
+                            disabled={readinessSaving}
+                          />
+                          {' '}
+                          {variant.is_ready_to_pack
+                            ? 'Ready'
+                            : 'Not ready'}
+                        </label>
                       </td>
                     </tr>
                   ))}
