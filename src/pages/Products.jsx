@@ -1747,7 +1747,7 @@ async function importProductsToShopify() {
 )}
 
           {!isEditingProduct && (
-        <div className="content-panel product-variants-panel">
+        <div className="content-panel product-variants-panel product-inventory-full-width">
           <div className="section-heading">
             <div>
               <p className="eyebrow">INVENTORY</p>
