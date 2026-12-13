@@ -702,15 +702,89 @@ export default {
     // Preview by default; add ?confirm=true to save
     // =========================================
 
+    
     if (url.pathname === "/api/orders-sync") {
-      if (
-        request.method !== "POST" ||
-        request.headers.get("Authorization") !== `Bearer ${env.SYNC_SECRET}`
-      ) {
-        return Response.json({ error: "Unauthorized" }, { status: 401 });
+      if (request.method !== "POST") {
+        return Response.json(
+          { error: "Method not allowed" },
+          { status: 405 }
+        );
+      }
+
+      const authorization = request.headers.get("Authorization");
+
+      // Trusted server-to-server requests can use the existing secret.
+      const isTrustedSyncRequest =
+        authorization === `Bearer ${env.SYNC_SECRET}`;
+
+      // All other requests must come from a logged-in vendor.
+      if (!isTrustedSyncRequest) {
+        if (!authorization?.startsWith("Bearer ")) {
+          return Response.json(
+            { error: "Authentication required" },
+            { status: 401 }
+          );
+        }
+
+        const userToken = authorization.slice(7);
+
+        // Verify the Supabase login session.
+        const authResponse = await fetch(
+          `${env.SUPABASE_URL}/auth/v1/user`,
+          {
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${userToken}`
+            }
+          }
+        );
+
+        if (!authResponse.ok) {
+          return Response.json(
+            { error: "Invalid or expired session" },
+            { status: 401 }
+          );
+        }
+
+        const user = await authResponse.json();
+
+        if (!user?.id) {
+          return Response.json(
+            { error: "Unable to identify user" },
+            { status: 401 }
+          );
+        }
+
+        // Confirm the user belongs to at least one vendor.
+        const membershipResponse = await fetch(
+          `${env.SUPABASE_URL}/rest/v1/brand_memberships?select=brand_id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+          {
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+            }
+          }
+        );
+
+        if (!membershipResponse.ok) {
+          return Response.json(
+            { error: "Could not verify vendor access" },
+            { status: 502 }
+          );
+        }
+
+        const memberships = await membershipResponse.json();
+
+        if (!Array.isArray(memberships) || memberships.length === 0) {
+          return Response.json(
+            { error: "Vendor access required" },
+            { status: 403 }
+          );
+        }
       }
 
       const confirmed = url.searchParams.get("confirm") === "true";
+
 
       try {
         // 1. Authenticate with Shopify
