@@ -78,6 +78,7 @@ function readSavedNavigation() {
     productsLoading,
     productsError,
     refreshProducts,
+    refreshOrders,
     orders,
     setOrders,
     ordersLoading,
@@ -674,6 +675,7 @@ case 'Admin':
             ordersError={ordersError}
             currentBrand={currentBrand}
             formatPrice={formatPrice}
+            refreshOrders={refreshOrders}
           />
         );
 
