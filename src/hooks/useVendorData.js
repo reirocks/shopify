@@ -148,6 +148,110 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
     });
   }
 
+
+  // =========================================
+  // LOAD / REFRESH BRAND ORDERS
+  // =========================================
+
+  async function loadOrders(brandIds, loadedVariants) {
+    setOrders([]);
+    setOrdersError('');
+    setOrdersLoading(true);
+
+    if (!brandIds || brandIds.length === 0) {
+      setOrdersLoading(false);
+      return;
+    }
+
+    const { data: brandOrderData, error: brandOrderError } =
+      await supabase
+        .from('brand_orders')
+        .select(`
+          id,
+          order_id,
+          brand_id,
+          order_number,
+          ordered_at,
+          vendor_status,
+          subtotal,
+          currency,
+          shipping_address,
+          tracking_number,
+          shipping_carrier
+        `)
+        .in('brand_id', brandIds)
+        .order('ordered_at', { ascending: false });
+
+    if (brandOrderError) {
+      setOrdersError(brandOrderError.message);
+      setOrders([]);
+      setOrdersLoading(false);
+      return;
+    }
+
+    const loadedBrandOrders = brandOrderData ?? [];
+
+    const orderIds = [
+      ...new Set(loadedBrandOrders.map((order) => order.order_id)),
+    ];
+
+    if (orderIds.length === 0) {
+      setOrders([]);
+      setOrdersLoading(false);
+      return;
+    }
+
+    const { data: itemData, error: itemError } = await supabase
+      .from('order_items')
+      .select(`
+        id,
+        order_id,
+        brand_id,
+        product_title,
+        variant_title,
+        sku,
+        quantity,
+        unit_price,
+        total_price,
+        product_variant_id,
+        is_ready_to_ship
+      `)
+      .in('order_id', orderIds)
+      .in('brand_id', brandIds);
+
+    if (itemError) {
+      setOrdersError(itemError.message);
+
+      setOrders(
+        applyOrderReadiness(
+          loadedBrandOrders.map((order) => ({
+            ...order,
+            items: [],
+          })),
+          loadedVariants
+        )
+      );
+    } else {
+      const loadedItems = itemData ?? [];
+
+      const ordersWithItems = loadedBrandOrders.map((order) => ({
+        ...order,
+        items: loadedItems.filter(
+          (item) =>
+            item.order_id === order.order_id &&
+            item.brand_id === order.brand_id
+        ),
+      }));
+
+      setOrders(
+        applyOrderReadiness(ordersWithItems, loadedVariants)
+      );
+    }
+
+    setOrdersLoading(false);
+  }
+
+  
   // Refresh products using the currently loaded vendor memberships
   async function refreshProducts() {
     const brandIds = memberships.map(
@@ -160,6 +264,17 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
       applyOrderReadiness(previousOrders, loadedVariants)
     );
   }
+
+
+  // Refresh orders after a Shopify sync
+  async function refreshOrders() {
+    const brandIds = memberships.map(
+      (membership) => membership.brand_id
+    );
+
+    await loadOrders(brandIds, variants);
+  }
+
   
   useEffect(() => {
     async function loadAccount() {
@@ -223,94 +338,7 @@ export function useVendorData({ session, setError, setSelectedProduct }) {
       // LOAD BRAND ORDERS
       // =========================================
 
-      setOrders([]);
-      setOrdersError('');
-      setOrdersLoading(true);
-
-      if (brandIds.length > 0) {
-        const { data: brandOrderData, error: brandOrderError } =
-          await supabase
-            .from('brand_orders')
-            .select(`
-              id,
-              order_id,
-              brand_id,
-              order_number,
-              ordered_at,
-              vendor_status,
-              subtotal,
-              currency,
-              shipping_address,
-              tracking_number,
-              shipping_carrier
-            `)
-            .in('brand_id', brandIds)
-            .order('ordered_at', { ascending: false });
-
-        if (brandOrderError) {
-          setOrdersError(brandOrderError.message);
-          setOrders([]);
-        } else {
-          const loadedBrandOrders = brandOrderData ?? [];
-
-          const orderIds = [
-            ...new Set(
-              loadedBrandOrders.map((order) => order.order_id)
-            ),
-          ];
-
-          if (orderIds.length > 0) {
-            const { data: itemData, error: itemError } = await supabase
-              .from('order_items')
-              .select(`
-                id,
-                order_id,
-                brand_id,
-                product_title,
-                variant_title,
-                sku,
-                quantity,
-                unit_price,
-                total_price,
-                product_variant_id,
-                is_ready_to_ship
-              `)
-              .in('order_id', orderIds)
-              .in('brand_id', brandIds);
-
-            if (itemError) {
-              setOrdersError(itemError.message);
-              setOrders(
-  applyOrderReadiness(
-    loadedBrandOrders.map((order) => ({ ...order, items: [] })),
-    loadedVariants
-  )
-);
-            } else {
-              const loadedItems = itemData ?? [];
-
-              const ordersWithItems = loadedBrandOrders.map((order) => ({
-  ...order,
-  items: loadedItems.filter(
-    (item) =>
-      item.order_id === order.order_id &&
-      item.brand_id === order.brand_id
-  ),
-}));
-
-setOrders(
-  applyOrderReadiness(ordersWithItems, loadedVariants)
-);
-            }
-          } else {
-            setOrders([]);
-          }
-        }
-      } else {
-        setOrders([]);
-      }
-
-      setOrdersLoading(false);
+      await loadOrders(brandIds, loadedVariants);
 
       setError('');
     }
@@ -331,5 +359,6 @@ setOrders(
     ordersError,
     resetVendorData,
     refreshProducts,
+    refreshOrders,
   };
 }
