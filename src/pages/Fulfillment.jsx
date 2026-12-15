@@ -9,15 +9,75 @@ export default function Fulfillment({
   ordersError,
   currentBrand,
   formatPrice,
+  refreshOrders,
 }) {
   const [savingOrderId, setSavingOrderId] = useState(null);
   const [saveErrors, setSaveErrors] = useState({});
   const [saveMessages, setSaveMessages] = useState({});
   const [statusFilter, setStatusFilter] = useState('ready');
+    // Shopify order sync
+  const [syncingOrders, setSyncingOrders] = useState(false);
+  const [syncError, setSyncError] = useState('');
+  const [syncMessage, setSyncMessage] = useState('');
 
     // null means all ready-to-pack orders are selected by default.
   const [selectedOrderIdsOverride, setSelectedOrderIdsOverride] =
     useState(null);
+
+
+  // =========================================
+  // UPDATE ORDERS FROM SHOPIFY
+  // =========================================
+
+  async function handleUpdateOrders() {
+    setSyncingOrders(true);
+    setSyncError('');
+    setSyncMessage('');
+
+    try {
+      // Get the current vendor's Supabase session.
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      if (sessionError || !session?.access_token) {
+        throw new Error('Your session has expired. Please sign in again.');
+      }
+
+      // Trigger a confirmed Shopify order sync.
+      const response = await fetch(
+        'https://multi-brand-platform.rei-12e.workers.dev/api/orders-sync?confirm=true',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Could not update orders from Shopify.');
+      }
+
+      // Reload orders and recalculate product readiness.
+      await refreshOrders();
+
+      // Include newly ready orders in the default selection.
+      setSelectedOrderIdsOverride(null);
+
+      setSyncMessage(
+        `Order update complete. ${data.syncedBrandOrders ?? 0} vendor orders synchronized.`
+      );
+    } catch (error) {
+      setSyncError(error.message || 'An error occurred while updating orders.');
+    } finally {
+      setSyncingOrders(false);
+    }
+  }
+
   
   function getItemCount(order) {
     return (order.items || []).reduce(
@@ -374,7 +434,16 @@ export default function Fulfillment({
             Prepare, process and ship orders for {currentBrand}.
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={handleUpdateOrders}
+          disabled={syncingOrders || ordersLoading}
+        >
+          {syncingOrders ? 'Updating orders...' : 'Update orders'}
+        </button>
       </div>
+
 
        <div className="product-summary-grid">
         <div className="dashboard-card">
@@ -382,6 +451,14 @@ export default function Fulfillment({
           <strong>{readyOrders.length}</strong>
         </div>
 
+      {syncError && (
+        <p className="error-message">{syncError}</p>
+      )}
+
+      {syncMessage && (
+        <p className="success-message">{syncMessage}</p>
+      )}
+         
         <div className="dashboard-card">
           <span className="card-label">Waiting for products</span>
           <strong>{waitingOrders.length}</strong>
